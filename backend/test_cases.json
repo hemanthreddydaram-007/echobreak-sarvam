@@ -106,5 +106,68 @@
     "pace": 1.0,
     "enable_preprocessing": true,
     "text": "Ungal parcel ID 918234 Chennai hub il ullathu, indru maalai Rs 350 COD udan varum."
+  },
+  {
+    "id": "bn_codemix_native",
+    "bucket": "lang_expansion_bengali",
+    "language": "bn-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "????? PNR 551029 confirm ??????, ?1,200 fare ????? 8:30 AM train ?????"
+  },
+  {
+    "id": "mr_codemix_native",
+    "bucket": "lang_expansion_marathi",
+    "language": "mr-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "????? OTP 440912 ???, ?950 bill ???? UPI payment complete ???."
+  },
+  {
+    "id": "gu_codemix_native",
+    "bucket": "lang_expansion_gujarati",
+    "language": "gu-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "?????? parcel ID 773812 ??? ????? ?640 COD ???? deliver ???."
+  },
+  {
+    "id": "kn_codemix_native",
+    "bucket": "lang_expansion_kannada",
+    "language": "kn-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "????? ticket PNR 882134 confirm ?????, ?1,100 refund status check ????."
+  },
+  {
+    "id": "ml_codemix_native",
+    "bucket": "lang_expansion_malayalam",
+    "language": "ml-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "????????? booking ID 309182 confirm ???, ?780 payment pending ???."
+  },
+  {
+    "id": "pa_codemix_native",
+    "bucket": "lang_expansion_punjabi",
+    "language": "pa-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "?????? order 619044 ready ??, ?520 cash ??? pickup ???."
+  },
+  {
+    "id": "od_codemix_native",
+    "bucket": "lang_expansion_odia",
+    "language": "od-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "?????? OTP 192837 valid ???, ?400 recharge confirm ??????."
   }
 ]
