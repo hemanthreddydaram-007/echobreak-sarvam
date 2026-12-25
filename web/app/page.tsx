@@ -58,6 +58,7 @@ export default function HomePage() {
   } | null>(null);
   const [backTranslateError, setBackTranslateError] = useState<string | null>(null);
 
+  const [wakingBackend, setWakingBackend] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(false);
   const [analyzing, setAnalyzing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +84,8 @@ export default function HomePage() {
           setText(hero.text);
         }
       })
-      .catch((err: Error) => setError(err.message));
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setWakingBackend(false));
   }, []);
 
   const availableSpeakers = useMemo(() => {
@@ -98,6 +100,10 @@ export default function HomePage() {
     setPace(found.pace);
     setEnablePreprocessing(found.enable_preprocessing);
     setText(found.text);
+    const modelSpeakers = speakersByModel[model] || [];
+    if (found.speaker && modelSpeakers.includes(found.speaker)) {
+      setSpeaker(found.speaker);
+    }
   };
 
   const seekAndPlay = (roundNum: number, seconds: number | null) => {
@@ -220,7 +226,7 @@ export default function HomePage() {
           </div>
           <div className="flex items-center gap-2 text-xs">
             <span className="rounded-full bg-orange-500/15 px-3 py-1 font-medium text-orange-300 ring-1 ring-orange-500/30">
-              Screen 1 &middot; Telephone Loop
+              4 Sarvam Products &middot; 11 Locales
             </span>
             {cachedHit !== null && (
               <span
@@ -235,6 +241,12 @@ export default function HomePage() {
             )}
           </div>
         </header>
+
+        {wakingBackend && !error && (
+          <div className="mb-6 rounded-lg border border-sky-500/30 bg-sky-950/40 px-4 py-3 text-sm text-sky-200">
+            Connecting to Render backend (free tier may take ~20-30s on first cold load)...
+          </div>
+        )}
 
         {error && (
           <div className="mb-6 rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">

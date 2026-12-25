@@ -51,10 +51,21 @@ export interface TelephoneResponse {
   cached: boolean;
 }
 
-export async function fetchCases(): Promise<CasesResponse> {
-  const res = await fetch(`${API_URL}/api/cases`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Failed to load cases (${res.status})`);
-  return res.json();
+export async function fetchCases(retries = 4): Promise<CasesResponse> {
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(`${API_URL}/api/cases`, { cache: "no-store" });
+      if (res.ok) return res.json();
+      lastErr = new Error(`Failed to load cases (${res.status})`);
+    } catch (err) {
+      lastErr = err;
+    }
+    if (attempt < retries) {
+      await new Promise((resolve) => setTimeout(resolve, 2500 * (attempt + 1)));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Backend is waking up; please refresh in a moment.");
 }
 
 export async function runTelephone(payload: {

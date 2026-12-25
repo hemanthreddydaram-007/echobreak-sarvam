@@ -114,7 +114,7 @@
     "speaker": "simran_en_customer",
     "pace": 1.0,
     "enable_preprocessing": true,
-    "text": "????? PNR 551029 confirm ??????, ?1,200 fare ????? 8:30 AM train ?????"
+    "text": "আপনার PNR 551029 confirm হয়ে গেছে। 8:30 AM train-এর জন্য Rs. 1,200 fare pay করুন।"
   },
   {
     "id": "mr_codemix_native",
@@ -123,7 +123,7 @@
     "speaker": "simran_en_customer",
     "pace": 1.0,
     "enable_preprocessing": true,
-    "text": "????? OTP 440912 ???, ?950 bill ???? UPI payment complete ???."
+    "text": "तुमचा OTP 440912 आहे, Rs. 950 च्या bill-साठी तुमचे UPI payment complete करा."
   },
   {
     "id": "gu_codemix_native",
@@ -132,7 +132,7 @@
     "speaker": "simran_en_customer",
     "pace": 1.0,
     "enable_preprocessing": true,
-    "text": "?????? parcel ID 773812 ??? ????? ?640 COD ???? deliver ???."
+    "text": "તમારું parcel ID 773812 આજે Rs 640 COD સાથે deliver થશે."
   },
   {
     "id": "kn_codemix_native",
@@ -141,7 +141,7 @@
     "speaker": "simran_en_customer",
     "pace": 1.0,
     "enable_preprocessing": true,
-    "text": "????? ticket PNR 882134 confirm ?????, ?1,100 refund status check ????."
+    "text": "ನಿಮ್ಮ ticket PNR 882134 confirm ಆಗಿದೆ, Rs 1,100 refund status check ಮಾಡಿ."
   },
   {
     "id": "ml_codemix_native",
@@ -150,7 +150,7 @@
     "speaker": "simran_en_customer",
     "pace": 1.0,
     "enable_preprocessing": true,
-    "text": "????????? booking ID 309182 confirm ???, ?780 payment pending ???."
+    "text": "താങ്കളുടെ booking ID 309182 confirm ആയിട്ടുണ്ട്, Rs 780 payment pending ആണ്."
   },
   {
     "id": "pa_codemix_native",
@@ -159,7 +159,7 @@
     "speaker": "simran_en_customer",
     "pace": 1.0,
     "enable_preprocessing": true,
-    "text": "?????? order 619044 ready ??, ?520 cash ??? pickup ???."
+    "text": "ਤੁਹਾਡਾ order 619044 ready ਹੈ, Rs 520 cash ਨਾਲ pick up ਕਰ ਲਓ।"
   },
   {
     "id": "od_codemix_native",
@@ -168,6 +168,6 @@
     "speaker": "simran_en_customer",
     "pace": 1.0,
     "enable_preprocessing": true,
-    "text": "?????? OTP 192837 valid ???, ?400 recharge confirm ??????."
+    "text": "ଆପଣଙ୍କର OTP 192837 valid ଅଛି, ଆପଣଙ୍କର Rs 400 recharge confirm ହୋଇଗଲା।"
   }
 ]
