@@ -1,0 +1,110 @@
+[
+  {
+    "id": "en_pnr_currency",
+    "bucket": "entities_numbers",
+    "language": "en-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "Your PNR 482910 is confirmed for Rs 1,450 via ISRO Express."
+  },
+  {
+    "id": "en_preproc_off",
+    "bucket": "normalization_check",
+    "language": "en-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": false,
+    "text": "Pay EMI of Rs 12,750 before 05/01/2027 using UPI ID user99@okaxis."
+  },
+  {
+    "id": "en_acronyms_fast",
+    "bucket": "high_speed_acronyms",
+    "language": "en-IN",
+    "speaker": "aparna_en_edtech",
+    "pace": 1.45,
+    "enable_preprocessing": true,
+    "text": "Submit your PAN, Aadhaar, OTP 904182, and GSTIN before 6:30 PM at RBI portal."
+  },
+  {
+    "id": "hi_codemix_native",
+    "bucket": "codemix_hinglish",
+    "language": "hi-IN",
+    "speaker": "aparna_hi_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "नमस्ते, आपका order number 7742 कल सुबह 10 बजे Tirupati address पर deliver हो जाएगा।"
+  },
+  {
+    "id": "hi_codemix_roman",
+    "bucket": "romanised_vs_native",
+    "language": "hi-IN",
+    "speaker": "shubh_enhi_companion",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "Namaste, aapka order number 7742 kal subah 10 baje Tirupati address par deliver ho jayega."
+  },
+  {
+    "id": "hi_banking_fast",
+    "bucket": "high_speed_entities",
+    "language": "hi-IN",
+    "speaker": "shubh_enhi_banking",
+    "pace": 1.35,
+    "enable_preprocessing": true,
+    "text": "आपके खाते से ₹8,999 की EMI कट गई है, dispute के लिए 1800-120-4567 पर कॉल करें।"
+  },
+  {
+    "id": "te_codemix_native",
+    "bucket": "telugu_hero_native",
+    "language": "te-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "మీ train ticket PNR 651209 confirm అయింది, platform number 4 దగ్గర 7:15 AM కి reach అవ్వండి."
+  },
+  {
+    "id": "te_codemix_roman",
+    "bucket": "telugu_hero_romanised",
+    "language": "te-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "Mee train ticket PNR 651209 confirm ayindi, platform number 4 daggara 7:15 AM ki reach avvandi."
+  },
+  {
+    "id": "te_medical_numbers",
+    "bucket": "telugu_entities",
+    "language": "te-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.15,
+    "enable_preprocessing": true,
+    "text": "Doctor appointment 28 Dec నాడు Dr. Reddy clinic లో ₹500 fee తో book అయింది."
+  },
+  {
+    "id": "te_fast_tenglish",
+    "bucket": "high_speed_tenglish",
+    "language": "te-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.4,
+    "enable_preprocessing": true,
+    "text": "Bro, Wi-Fi router restart చేసి OTP 338910 చెప్పు, urgent గా API deploy చేయాలి."
+  },
+  {
+    "id": "ta_codemix_native",
+    "bucket": "codemix_tanglish",
+    "language": "ta-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "உங்கள் parcel ID 918234 Chennai hub இல் உள்ளது, இன்று மாலை ₹350 COD உடன் வரும்."
+  },
+  {
+    "id": "ta_codemix_roman",
+    "bucket": "romanised_vs_native",
+    "language": "ta-IN",
+    "speaker": "simran_en_customer",
+    "pace": 1.0,
+    "enable_preprocessing": true,
+    "text": "Ungal parcel ID 918234 Chennai hub il ullathu, indru maalai Rs 350 COD udan varum."
+  }
+]
