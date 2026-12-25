@@ -1,5 +1,10 @@
 # EchoBreak
 
+## Live Demo
+- **Web App:** https://echobreak-sarvam.vercel.app
+- **Backend API:** https://echobreak-sarvam.onrender.com/docs
+
+
 Acoustic drift and telephone-loop QA harness for **Sarvam AI** speech and language models. EchoBreak feeds prompts through TTS -> STT across multiple rounds, tracks WER/CER and timestamped word diffs, stores human baselines, and uses an LLM judge to separate real acoustic/dropout bugs from harmless script or currency normalization.
 
 ## Sarvam Products Integrated
