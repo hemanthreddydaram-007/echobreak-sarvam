@@ -6,6 +6,7 @@ import {
   fetchCases,
   runAnalyze,
   runTelephone,
+  runTranslate,
   type ModelOption,
   type RoundResult,
   type TestCase,
@@ -44,6 +45,18 @@ export default function HomePage() {
   const [text, setText] = useState<string>(
     "Mee train ticket PNR 651209 confirm ayindi, platform number 4 daggara 7:15 AM ki reach avvandi."
   );
+
+  // Mayura Translate controls & semantic back-translation state
+  const [translateMode, setTranslateMode] = useState<string>("code-mixed");
+  const [translateScript, setTranslateScript] = useState<string>("fully-native");
+  const [translating, setTranslating] = useState<boolean>(false);
+  const [backTranslating, setBackTranslating] = useState<boolean>(false);
+  const [backTranslation, setBackTranslation] = useState<{
+    text: string;
+    latencyMs: number;
+    cached: boolean;
+  } | null>(null);
+  const [backTranslateError, setBackTranslateError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState<boolean>(false);
   const [analyzing, setAnalyzing] = useState<boolean>(false);
@@ -96,9 +109,34 @@ export default function HomePage() {
     void el.play();
   };
 
+  const handleTranslatePrompt = async () => {
+    if (!text.trim()) return;
+    setError(null);
+    setTranslating(true);
+    try {
+      const res = await runTranslate({
+        text,
+        source_language_code: "auto",
+        target_language_code: language,
+        mode: translateMode,
+        output_script: language === "en-IN" ? null : translateScript,
+        use_cache: useCache,
+      });
+      if (res.translated_text) {
+        setText(res.translated_text);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Mayura translation failed");
+    } finally {
+      setTranslating(false);
+    }
+  };
+
   const handleRunLoop = async () => {
     setError(null);
     setDiagnosis("");
+    setBackTranslation(null);
+    setBackTranslateError(null);
     setLoading(true);
     try {
       const res = await runTelephone({
@@ -114,15 +152,57 @@ export default function HomePage() {
       setRounds(res.rounds);
       setCachedHit(res.cached);
 
-      setAnalyzing(true);
       const heardList = res.rounds.map((r) => r.heard);
-      const analysis = await runAnalyze(res.original, heardList, useCache);
-      setDiagnosis(analysis.text);
+      const finalHeard = heardList[heardList.length - 1] || "";
+      const shouldBackTranslate =
+        language !== "en-IN" && Boolean(finalHeard.trim());
+
+      setAnalyzing(true);
+      if (shouldBackTranslate) setBackTranslating(true);
+
+      const [analysisRes, backTransRes] = await Promise.allSettled([
+        runAnalyze(res.original, heardList, useCache),
+        shouldBackTranslate
+          ? runTranslate({
+              text: finalHeard,
+              source_language_code: language,
+              target_language_code: "en-IN",
+              mode: "formal",
+              output_script: null,
+              use_cache: useCache,
+            })
+          : Promise.resolve(null),
+      ]);
+
+      if (analysisRes.status === "fulfilled") {
+        setDiagnosis(analysisRes.value.text);
+      } else {
+        setError(
+          analysisRes.reason instanceof Error
+            ? analysisRes.reason.message
+            : "Sarvam 105B diagnosis failed"
+        );
+      }
+
+      if (backTransRes.status === "fulfilled" && backTransRes.value) {
+        setBackTranslation({
+          text: backTransRes.value.translated_text,
+          latencyMs: backTransRes.value.latency_ms,
+          cached: backTransRes.value.cached,
+        });
+      } else if (backTransRes.status === "rejected") {
+        setBackTranslateError(
+          backTransRes.reason instanceof Error
+            ? backTransRes.reason.message
+            : "Mayura back-translation failed"
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
       setLoading(false);
       setAnalyzing(false);
+      setBackTranslating(false);
     }
   };
 
@@ -135,12 +215,12 @@ export default function HomePage() {
               EchoBreak
             </h1>
             <p className="text-sm text-slate-400">
-              Bulbul TTS → Saaras v4 STT telephone loop &amp; acoustic drift lab
+              Bulbul TTS &rarr; Saaras v4 STT telephone loop, Mayura Translate &amp; Sarvam 105B drift lab
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs">
             <span className="rounded-full bg-orange-500/15 px-3 py-1 font-medium text-orange-300 ring-1 ring-orange-500/30">
-              Screen 1 · Telephone Loop
+              Screen 1 &middot; Telephone Loop
             </span>
             {cachedHit !== null && (
               <span
@@ -280,6 +360,37 @@ export default function HomePage() {
               />
               <span>Use disk cache</span>
             </label>
+
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <span className="text-slate-400">Mayura:</span>
+              <select
+                value={translateMode}
+                onChange={(e) => setTranslateMode(e.target.value)}
+                className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+              >
+                <option value="code-mixed">code-mixed</option>
+                <option value="modern-colloquial">modern-colloquial</option>
+                <option value="formal">formal</option>
+              </select>
+              {language !== "en-IN" && (
+                <select
+                  value={translateScript}
+                  onChange={(e) => setTranslateScript(e.target.value)}
+                  className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
+                >
+                  <option value="fully-native">Native script</option>
+                  <option value="roman">Romanised</option>
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={handleTranslatePrompt}
+                disabled={translating || !text.trim()}
+                className="rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {translating ? "Translating..." : `Translate to ${language}`}
+              </button>
+            </div>
           </div>
 
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
@@ -287,7 +398,7 @@ export default function HomePage() {
               rows={2}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Enter text to stress-test..."
+              placeholder="Enter text to stress-test (or translate from English using Mayura)..."
               className="flex-1 rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-white focus:border-orange-500 focus:outline-none"
             />
             <button
@@ -354,7 +465,7 @@ export default function HomePage() {
                           className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs text-amber-200 transition hover:bg-amber-500/20"
                           title="Click to jump audio to this timestamp"
                         >
-                          {err.type}: {err.expected || "∅"} → {err.heard || "∅"}
+                          {err.type}: {err.expected || "\u2205"} &rarr; {err.heard || "\u2205"}
                           {err.at_seconds !== null ? ` @ ${err.at_seconds}s` : ""}
                         </button>
                       ))}
@@ -386,6 +497,36 @@ export default function HomePage() {
               ) : (
                 <p className="text-xs text-slate-400">
                   Diagnosis appears automatically after a drift loop completes.
+                </p>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+                  Mayura Meaning Check (EN)
+                </h2>
+                {backTranslation && (
+                  <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-sky-300">
+                    {backTranslation.cached ? "cached" : `${backTranslation.latencyMs} ms`}
+                  </span>
+                )}
+              </div>
+              {backTranslating ? (
+                <p className="text-xs text-slate-400">
+                  Back-translating final round to English via mayura:v1...
+                </p>
+              ) : backTranslateError ? (
+                <p className="text-xs text-amber-300">{backTranslateError}</p>
+              ) : backTranslation ? (
+                <p className="text-sm leading-relaxed text-slate-200">
+                  {backTranslation.text}
+                </p>
+              ) : (
+                <p className="text-xs text-slate-400">
+                  {language === "en-IN"
+                    ? "Select any Indian language to back-translate the final round to English."
+                    : "Final round English back-translation appears automatically after a drift loop."}
                 </p>
               )}
             </div>

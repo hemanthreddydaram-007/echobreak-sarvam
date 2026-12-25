@@ -95,3 +95,41 @@ export async function runAnalyze(
   }
   return res.json();
 }
+
+export interface TranslateResponse {
+  translated_text: string;
+  source_language_code: string;
+  target_language_code: string;
+  model: string;
+  mode: string;
+  output_script: string | null;
+  latency_ms: number;
+  request_id: string | null;
+  cached: boolean;
+}
+
+export async function runTranslate(payload: {
+  text: string;
+  target_language_code: string;
+  source_language_code?: string;
+  mode?: string;
+  output_script?: string | null;
+  use_cache?: boolean;
+}): Promise<TranslateResponse> {
+  const res = await fetch(`${API_URL}/api/translate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      source_language_code: "auto",
+      mode: "code-mixed",
+      output_script: null,
+      use_cache: true,
+      ...payload,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `Translate failed (${res.status})`);
+  }
+  return res.json();
+}

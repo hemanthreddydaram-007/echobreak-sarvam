@@ -186,3 +186,39 @@ def analyze_drift(original: str, heard_rounds: List[str]) -> str:
         reasoning_effort=None,
     )
     return response.choices[0].message.content or ""
+
+def run_translate(
+    text: str,
+    target_language_code: str,
+    source_language_code: str = "auto",
+    mode: str = "code-mixed",
+    output_script: Optional[str] = None,
+    model: str = "mayura:v1",
+) -> Dict[str, Any]:
+    client = get_client()
+    effective_mode = "formal" if target_language_code == "en-IN" and mode == "code-mixed" else mode
+    kwargs: Dict[str, Any] = {
+        "input": text[:1000],  # mayura:v1 1,000-char limit
+        "source_language_code": source_language_code,
+        "target_language_code": target_language_code,
+        "model": model,
+        "mode": effective_mode,
+        "numerals_format": "international",
+    }
+    if output_script and target_language_code != "en-IN":
+        kwargs["output_script"] = output_script
+
+    start = time.perf_counter()
+    response = client.text.translate(**kwargs)
+    latency_ms = round((time.perf_counter() - start) * 1000, 1)
+
+    return {
+        "translated_text": getattr(response, "translated_text", "") or "",
+        "source_language_code": getattr(response, "source_language_code", source_language_code),
+        "target_language_code": target_language_code,
+        "model": model,
+        "mode": effective_mode,
+        "output_script": output_script if target_language_code != "en-IN" else None,
+        "latency_ms": latency_ms,
+        "request_id": getattr(response, "request_id", None),
+    }

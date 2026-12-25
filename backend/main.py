@@ -14,7 +14,7 @@ from cache_store import SlidingWindowRateLimiter, get_cached, make_cache_key, se
 from sarvam_adapter import (
     DEFAULT_TTS_MODEL,
     SPEAKER_CATALOG,
-    analyze_drift,
+    analyze_drift, run_translate,
     get_available_models,
     get_default_speaker,
     run_stt,
@@ -433,5 +433,50 @@ def analyze(req: AnalyzeRequest, request: Request):
         raise HTTPException(status_code=502, detail=f"Sarvam 105B error: {e}")
 
     result = {"text": text}
+    set_cached(cache_key, result)
+    return {**result, "cached": False}
+
+class TranslateRequest(BaseModel):
+    text: str
+    target_language_code: str
+    source_language_code: str = "auto"
+    mode: str = "code-mixed"
+    output_script: str | None = None
+    use_cache: bool = True
+
+
+@app.post("/api/translate")
+def translate_text(req: TranslateRequest, request: Request):
+    clean_text = req.text.strip()
+    if not clean_text:
+        raise HTTPException(status_code=400, detail="Text cannot be empty")
+
+    cache_key = make_cache_key(
+        "translate",
+        {
+            "text": clean_text,
+            "source": req.source_language_code,
+            "target": req.target_language_code,
+            "mode": req.mode,
+            "output_script": req.output_script,
+        },
+    )
+    if req.use_cache:
+        cached = get_cached(cache_key)
+        if cached:
+            return {**cached, "cached": True}
+
+    enforce_rate_limit(request)
+    try:
+        result = run_translate(
+            text=clean_text,
+            target_language_code=req.target_language_code,
+            source_language_code=req.source_language_code,
+            mode=req.mode,
+            output_script=req.output_script,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Mayura Translate error: {e}")
+
     set_cached(cache_key, result)
     return {**result, "cached": False}
