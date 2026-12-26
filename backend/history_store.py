@@ -1,6 +1,8 @@
 import csv
 import io
 import json
+import os
+import tempfile
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -62,10 +64,18 @@ def _read_json_list(path: Path) -> List[Dict[str, Any]]:
 
 def _write_json_list(path: Path, items: List[Dict[str, Any]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(items, indent=2, ensure_ascii=False),
+    data = json.dumps(items, indent=2, ensure_ascii=False)
+    with tempfile.NamedTemporaryFile(
+        mode="w",
         encoding="utf-8",
-    )
+        dir=str(path.parent),
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        delete=False,
+    ) as tmp:
+        tmp.write(data)
+        tmp_path = Path(tmp.name)
+    os.replace(tmp_path, path)
 
 
 def strip_audio_blobs(record: Dict[str, Any]) -> Dict[str, Any]:

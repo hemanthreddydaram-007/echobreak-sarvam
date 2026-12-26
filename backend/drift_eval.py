@@ -13,15 +13,46 @@ TIME_MARKER_RE = re.compile(r"\b(am|pm)\b", re.IGNORECASE)
 DIGIT_RE = re.compile(r"\d+")
 CURRENCY_SYMBOL_RE = re.compile(r"(₹|\brs\.?\b|\brupees?\b|\binr\b)", re.IGNORECASE)
 
-PRONOUN_GROUPS = [
-    {"your", "my", "his", "her", "their", "our"},
-    {"మీ", "నా", "వారి", "మన", "అతని", "ఆమె"},
-    {"mee", "naa", "vaari", "mana"},
-    {"आपका", "मेरा", "तुम्हारा", "उनका", "हमारा", "उसका"},
-    {"aapka", "mera", "tumhara", "unka", "hamara"},
-    {"உங்கள்", "என்", "உனது", "அவரது"},
-    {"ungal", "en"},
-]
+CANONICAL_PRONOUNS: Dict[str, str] = {
+    # 2nd-person possessive
+    "your": "2sg_poss",
+    "మీ": "2sg_poss",
+    "mee": "2sg_poss",
+    "आपका": "2sg_poss",
+    "aapka": "2sg_poss",
+    "உங்கள்": "2sg_poss",
+    "ungal": "2sg_poss",
+    # 1st-person possessive
+    "my": "1sg_poss",
+    "నా": "1sg_poss",
+    "naa": "1sg_poss",
+    "मेरा": "1sg_poss",
+    "mera": "1sg_poss",
+    "என்": "1sg_poss",
+    "en": "1sg_poss",
+    # 1st-person plural possessive
+    "our": "1pl_poss",
+    "మన": "1pl_poss",
+    "mana": "1pl_poss",
+    "हमारा": "1pl_poss",
+    "hamara": "1pl_poss",
+    # 3rd-person possessive
+    "his": "3sg_m_poss",
+    "అతని": "3sg_m_poss",
+    "her": "3sg_f_poss",
+    "ఆమె": "3sg_f_poss",
+    "their": "3pl_poss",
+    "వారి": "3pl_poss",
+    "vaari": "3pl_poss",
+    "तुम्हारा": "2pl_poss",
+    "tumhara": "2pl_poss",
+    "उनका": "3pl_poss",
+    "unka": "3pl_poss",
+    "उसका": "3sg_poss",
+    "uska": "3sg_poss",
+    "உனது": "2sg_poss",
+    "அவரது": "3sg_poss",
+}
 
 CATEGORY_LABELS: Dict[str, str] = {
     "time_marker_loss": "Time Marker Loss/Change",
@@ -37,10 +68,12 @@ CATEGORY_LABELS: Dict[str, str] = {
 
 
 def normalize_for_metrics(text: str) -> str:
+    # NFC-normalize so canonically equivalent Indic sequences match consistently.
+    nfc = unicodedata.normalize("NFC", text).lower()
     # Strip Unicode punctuation (P*) while preserving Indic vowel signs/matras (Mn/Mc)
     cleaned = "".join(
         " " if unicodedata.category(ch).startswith("P") else ch
-        for ch in text.lower()
+        for ch in nfc
     )
     return " ".join(cleaned.split())
 
@@ -59,16 +92,11 @@ def _has_latin_alpha(text: str) -> bool:
 
 
 def _is_pronoun_flip(expected: str, heard: str) -> bool:
-    exp_tokens = set(normalize_for_metrics(expected).split())
-    hrd_tokens = set(normalize_for_metrics(heard).split())
-    if not exp_tokens or not hrd_tokens:
-        return False
-    for group in PRONOUN_GROUPS:
-        e_hit = exp_tokens & group
-        h_hit = hrd_tokens & group
-        if e_hit and h_hit and e_hit != h_hit:
-            return True
-    return False
+    exp_tokens = normalize_for_metrics(expected).split()
+    hrd_tokens = normalize_for_metrics(heard).split()
+    exp_roles = {CANONICAL_PRONOUNS[t] for t in exp_tokens if t in CANONICAL_PRONOUNS}
+    hrd_roles = {CANONICAL_PRONOUNS[t] for t in hrd_tokens if t in CANONICAL_PRONOUNS}
+    return bool(exp_roles and hrd_roles and exp_roles != hrd_roles)
 
 
 def _is_number_or_date_diff(expected: str, heard: str) -> bool:
@@ -110,8 +138,8 @@ def categorize_error(
 
     # 2. Currency formatting (Rs 400 -> ₹400 or spelled-out rupees)
     if CURRENCY_SYMBOL_RE.search(exp_lower) or CURRENCY_SYMBOL_RE.search(hrd_lower):
-        exp_nums = "".join(DIGIT_RE.findall(exp_lower))
-        hrd_nums = "".join(DIGIT_RE.findall(hrd_lower))
+        exp_nums = DIGIT_RE.findall(exp_lower)
+        hrd_nums = DIGIT_RE.findall(hrd_lower)
         if exp_nums and hrd_nums and exp_nums == hrd_nums:
             return {
                 "category": "currency_format",
@@ -135,18 +163,7 @@ def categorize_error(
                 "base_type": base_type,
             }
 
-    # 3. Numbers / dates / PNR / OTP changes
-    if _is_number_or_date_diff(exp_lower, hrd_lower):
-        return {
-            "category": "number_or_date_change",
-            "category_label": CATEGORY_LABELS["number_or_date_change"],
-            "severity": "critical",
-            "is_harmless_candidate": False,
-            "explanation": "Numeric entity (PNR, OTP, date, phone, or amount) changed or was dropped.",
-            "base_type": base_type,
-        }
-
-    # 4. Pronoun flip (e.g. your -> my, మీ -> నా)
+    # 3. Pronoun flip (handles cross-script flips such as "mee" -> "నా" before script_normalization)
     if tag == "replace" and _is_pronoun_flip(exp_lower, hrd_lower):
         return {
             "category": "pronoun_change",
@@ -154,6 +171,17 @@ def categorize_error(
             "severity": "high",
             "is_harmless_candidate": False,
             "explanation": "Pronoun shifted between expected and heard text, altering sentence meaning.",
+            "base_type": base_type,
+        }
+
+    # 4. Numbers / dates / PNR / OTP changes
+    if _is_number_or_date_diff(exp_lower, hrd_lower):
+        return {
+            "category": "number_or_date_change",
+            "category_label": CATEGORY_LABELS["number_or_date_change"],
+            "severity": "critical",
+            "is_harmless_candidate": False,
+            "explanation": "Numeric entity (PNR, OTP, date, phone, or amount) changed or was dropped.",
             "base_type": base_type,
         }
 

@@ -86,6 +86,24 @@ class DriftEvalTests(unittest.TestCase):
         self.assertEqual(res["severity"], "high")
         self.assertFalse(res["is_harmless_candidate"])
 
+    def test_cross_script_pronoun_flip_is_high_severity(self):
+        res = categorize_error("replace", "mee", "నా")
+        self.assertEqual(res["category"], "pronoun_change")
+        self.assertEqual(res["severity"], "high")
+        self.assertFalse(res["is_harmless_candidate"])
+
+    def test_multi_number_currency_not_conflated(self):
+        res = categorize_error("replace", "rs 1 20", "rs 12 0")
+        self.assertNotEqual(res["category"], "currency_format")
+        self.assertFalse(res["is_harmless_candidate"])
+
+    def test_nfc_normalization_for_indic(self):
+        import unicodedata
+
+        composed = "क़"
+        decomposed = unicodedata.normalize("NFD", composed)
+        self.assertEqual(normalize_for_metrics(composed), normalize_for_metrics(decomposed))
+
     def test_script_normalization_is_harmless_candidate(self):
         res = categorize_error("replace", "mee", "మీ")
         self.assertEqual(res["category"], "script_normalization")
@@ -290,6 +308,7 @@ class ApiIntegrationTests(IsolatedStoreMixin, unittest.TestCase):
             )
             self.assertEqual(r.status_code, 200)
             self.assertEqual(r.json()["deltas"]["tts_latency_delta_ms"], -90.0)
+            self.assertTrue(any("Speakers differ" in w for w in r.json()["warnings"]))
 
 
 class AccessControlAndIsolationTests(IsolatedStoreMixin, unittest.TestCase):

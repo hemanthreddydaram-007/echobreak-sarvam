@@ -3,6 +3,8 @@ import ipaddress
 import json
 import logging
 import os
+import tempfile
+import threading
 import uuid
 from collections import defaultdict
 from pathlib import Path
@@ -61,6 +63,7 @@ logger = logging.getLogger("echobreak.api")
 BASE_DIR = Path(__file__).parent
 CASES_FILE = BASE_DIR / "test_cases.json"
 BASELINES_FILE = BASE_DIR / "baselines.json"
+_baselines_lock = threading.Lock()
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB cap for human baseline uploads
 ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm"}
 
@@ -337,7 +340,13 @@ def enforce_rate_limit(request: Request) -> None:
         )
 
 
-def _collect_warnings(model: str, enable_preprocessing: bool, rounds: int) -> List[str]:
+def _collect_warnings(
+    model: str,
+    enable_preprocessing: bool,
+    rounds: int,
+    language: Optional[str] = None,
+    speaker: Optional[str] = None,
+) -> List[str]:
     warnings: List[str] = []
     if not enable_preprocessing:
         warnings.append("enable_preprocessing is false; numbers, dates, and currency may not normalize cleanly.")
@@ -347,6 +356,10 @@ def _collect_warnings(model: str, enable_preprocessing: bool, rounds: int) -> Li
         warnings.append("High round count compounds STT errors across iterations.")
     if get_model_info(model).get("tier") == "production":
         warnings.append(f"Model '{model}' is a production model, not an unreleased beta model.")
+    if language and language not in ("en-IN", "hi-IN") and speaker and "_en_" in speaker:
+        warnings.append(
+            f"Speaker '{speaker}' is tagged for English and used as a cross-locale fallback for '{language}'; verify accent and pronunciation by listening."
+        )
     return warnings
 
 
@@ -593,7 +606,9 @@ def telephone_loop(req: TelephoneRequest, request: Request):
         )
 
     model_info = get_model_info(req.model)
-    warnings = _collect_warnings(req.model, req.enable_preprocessing, req.rounds)
+    warnings = _collect_warnings(
+        req.model, req.enable_preprocessing, req.rounds, language=req.language, speaker=chosen_speaker
+    )
     full_response = {
         "test_id": test_id,
         "timestamp": timestamp,
@@ -730,10 +745,25 @@ def compare_models(req: CompareRequest, request: Request):
             "tts_latency_delta_ms": round(c_sum["avg_tts_latency_ms"] - b_sum["avg_tts_latency_ms"], 1),
             "drift_delta": round(c_sum["wer_drift_r1_to_rn"] - b_sum["wer_drift_r1_to_rn"], 3),
         },
-        "warnings": _collect_warnings(req.candidate_model, req.enable_preprocessing, req.rounds),
+        "warnings": (
+            _collect_warnings(
+                req.candidate_model,
+                req.enable_preprocessing,
+                req.rounds,
+                language=req.language,
+                speaker=cand_speaker,
+            )
+            + (
+                [
+                    f"Speakers differ between baseline ('{base_speaker}') and candidate ('{cand_speaker}'); differences may reflect voice persona as well as model."
+                ]
+                if base_speaker != cand_speaker
+                else []
+            )
+        ),
     }
 
-    # Save concise summary to history (keeping rounds of candidate for quick overview)
+    # Save concise summary to history (keeping both candidate and baseline rounds for exports)
     auth = _resolve_auth_context(request)
     storage_scope = auth["scope"]
     if storage_scope == "reviewer" or _is_demo_mode():
@@ -751,6 +781,7 @@ def compare_models(req: CompareRequest, request: Request):
                 "enable_preprocessing": req.enable_preprocessing,
                 "baseline_summary": b_sum,
                 "candidate_summary": c_sum,
+                "baseline_rounds": baseline_res["rounds"],
                 "deltas": response["deltas"],
                 "rounds": candidate_res["rounds"],
                 "warnings": response["warnings"],
@@ -911,9 +942,9 @@ def verify_bug(req: BugCheckRequest, request: Request):
 @app.post("/api/baseline")
 async def human_baseline(
     request: Request,
-    text: str = Form(...),
+    text: str = Form(..., max_length=500),
     language: str = Form("en-IN"),
-    case_id: Optional[str] = Form(None),
+    case_id: Optional[str] = Form(None, max_length=80),
     save: bool = Form(False),
     audio: UploadFile = File(...),
 ):
@@ -965,17 +996,30 @@ async def human_baseline(
     }
 
     if save:
-        existing = json.loads(BASELINES_FILE.read_text(encoding="utf-8")) if BASELINES_FILE.exists() else []
-        existing = [item for item in existing if not (case_id and item.get("case_id") == case_id)]
-        existing.append(record)
-        BASELINES_FILE.write_text(json.dumps(existing, indent=2, ensure_ascii=False), encoding="utf-8")
+        with _baselines_lock:
+            existing = json.loads(BASELINES_FILE.read_text(encoding="utf-8")) if BASELINES_FILE.exists() else []
+            existing = [item for item in existing if not (case_id and item.get("case_id") == case_id)]
+            existing.append(record)
+            BASELINES_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=str(BASELINES_FILE.parent),
+                prefix=f".{BASELINES_FILE.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as tmp:
+                tmp.write(json.dumps(existing, indent=2, ensure_ascii=False))
+                tmp_path = Path(tmp.name)
+            os.replace(tmp_path, BASELINES_FILE)
 
     return record
 
 
 @app.get("/api/baselines")
 def list_baselines():
-    data = json.loads(BASELINES_FILE.read_text(encoding="utf-8")) if BASELINES_FILE.exists() else []
+    with _baselines_lock:
+        data = json.loads(BASELINES_FILE.read_text(encoding="utf-8")) if BASELINES_FILE.exists() else []
     return {"baselines": data}
 
 
