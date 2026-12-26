@@ -1,4 +1,5 @@
 import base64
+import logging
 import os
 import tempfile
 import time
@@ -9,8 +10,39 @@ from sarvamai import SarvamAI
 
 load_dotenv()
 
-DEFAULT_TTS_MODEL = os.getenv("DEFAULT_TTS_MODEL", "bulbul:v4-flash")
+logger = logging.getLogger("echobreak.adapter")
+
+DEFAULT_TTS_MODEL = os.getenv("DEFAULT_TTS_MODEL", "bulbul:v4-flash").strip() or "bulbul:v4-flash"
 PREVIEW_TTS_MODEL = os.getenv("PREVIEW_TTS_MODEL", "").strip()
+SARVAM_TIMEOUT_SECONDS = float(os.getenv("SARVAM_TIMEOUT_SECONDS", "45"))
+
+SUPPORTED_LANGUAGES: List[str] = [
+    "en-IN",
+    "hi-IN",
+    "te-IN",
+    "ta-IN",
+    "bn-IN",
+    "mr-IN",
+    "gu-IN",
+    "kn-IN",
+    "ml-IN",
+    "pa-IN",
+    "od-IN",
+]
+
+LANGUAGE_LABELS: Dict[str, str] = {
+    "en-IN": "English (India)",
+    "hi-IN": "Hindi",
+    "te-IN": "Telugu",
+    "ta-IN": "Tamil",
+    "bn-IN": "Bengali",
+    "mr-IN": "Marathi",
+    "gu-IN": "Gujarati",
+    "kn-IN": "Kannada",
+    "ml-IN": "Malayalam",
+    "pa-IN": "Punjabi",
+    "od-IN": "Odia",
+}
 
 SPEAKER_CATALOG: Dict[str, List[str]] = {
     "bulbul:v4-flash": [
@@ -45,27 +77,132 @@ DEFAULT_SPEAKERS_BY_LANG: Dict[str, str] = {
 }
 
 
-def get_available_models() -> List[Dict[str, str]]:
-    models = [
-        {"id": "bulbul:v4-flash", "label": "Bulbul v4 Flash"},
-        {"id": "bulbul:v3", "label": "Bulbul v3 (Baseline)"},
+def get_available_models() -> List[Dict[str, Any]]:
+    models: List[Dict[str, Any]] = [
+        {
+            "id": "bulbul:v4-flash",
+            "label": "Bulbul v4 Flash",
+            "tier": "production",
+            "status": "available",
+            "version_label": "v4-flash (production)",
+            "description": "Publicly available production low-latency TTS model (not the unreleased beta model).",
+        },
+        {
+            "id": "bulbul:v3",
+            "label": "Bulbul v3 (Baseline)",
+            "tier": "production",
+            "status": "available",
+            "version_label": "v3 (production baseline)",
+            "description": "Publicly available production baseline TTS model for comparative drift testing.",
+        },
     ]
     if PREVIEW_TTS_MODEL:
-        models.insert(0, {"id": PREVIEW_TTS_MODEL, "label": "Early Preview TTS"})
+        models.insert(
+            0,
+            {
+                "id": PREVIEW_TTS_MODEL,
+                "label": "Configured Early Preview TTS",
+                "tier": "beta_preview",
+                "status": "configured_unverified",
+                "version_label": "preview (env configured)",
+                "description": "Beta/preview model supplied via PREVIEW_TTS_MODEL environment variable.",
+            },
+        )
     return models
+
+
+def get_model_info(model_id: str) -> Dict[str, Any]:
+    for m in get_available_models():
+        if m["id"] == model_id:
+            return m
+    return {
+        "id": model_id,
+        "label": model_id,
+        "tier": "unknown",
+        "status": "unknown",
+        "version_label": model_id,
+        "description": "Unrecognized model identifier.",
+    }
+
+
+def get_allowed_model_ids() -> List[str]:
+    return [m["id"] for m in get_available_models()]
 
 
 def get_default_speaker(model: str, language_code: str) -> str:
     if model == "bulbul:v3":
         return "priya" if language_code in ("te-IN", "hi-IN") else "shubh"
+    if PREVIEW_TTS_MODEL and model == PREVIEW_TTS_MODEL:
+        return DEFAULT_SPEAKERS_BY_LANG.get(language_code, "simran_en_customer")
     return DEFAULT_SPEAKERS_BY_LANG.get(language_code, "simran_en_customer")
 
 
+def get_system_status() -> Dict[str, Any]:
+    api_key_present = bool(os.getenv("SARVAM_API_KEY", "").strip())
+    preview_configured = bool(PREVIEW_TTS_MODEL)
+    return {
+        "api_key_configured": api_key_present,
+        "default_tts_model": DEFAULT_TTS_MODEL,
+        "preview_tts_configured": preview_configured,
+        "preview_tts_status": "configured_unverified" if preview_configured else "BLOCKED",
+        "preview_tts_note": (
+            "PREVIEW_TTS_MODEL is configured via environment variable."
+            if preview_configured
+            else "BLOCKED: PREVIEW_TTS_MODEL is blank. Set the official Sarvam Early Preview model ID in backend/.env once received."
+        ),
+        "timeout_seconds": SARVAM_TIMEOUT_SECONDS,
+        "supported_languages": SUPPORTED_LANGUAGES,
+        "models": get_available_models(),
+        "products": [
+            {
+                "name": "Bulbul TTS",
+                "models": [m["id"] for m in get_available_models()],
+                "tier": "production + optional preview",
+                "status": "ready" if api_key_present else "BLOCKED (missing SARVAM_API_KEY)",
+            },
+            {
+                "name": "Saaras STT",
+                "models": ["saaras:v4"],
+                "tier": "production",
+                "status": "ready" if api_key_present else "BLOCKED (missing SARVAM_API_KEY)",
+                "notes": "Sync REST has a 30s audio cap; uses mode='codemix' with word timestamps.",
+            },
+            {
+                "name": "Mayura Translate",
+                "models": ["mayura:v1"],
+                "tier": "production",
+                "status": "ready" if api_key_present else "BLOCKED (missing SARVAM_API_KEY)",
+                "notes": "1,000 character max input limit.",
+            },
+            {
+                "name": "Sarvam 105B LLM",
+                "models": ["sarvam-105b"],
+                "tier": "production",
+                "status": "ready" if api_key_present else "BLOCKED (missing SARVAM_API_KEY)",
+                "notes": "Automated drift explanation; verify critical findings with human review.",
+            },
+        ],
+    }
+
+
+def sanitize_error_message(exc: Exception) -> str:
+    msg = str(exc)
+    api_key = os.getenv("SARVAM_API_KEY", "").strip()
+    if api_key and api_key in msg:
+        msg = msg.replace(api_key, "[REDACTED]")
+    if len(msg) > 260:
+        msg = msg[:257] + "..."
+    return msg
+
+
 def get_client() -> SarvamAI:
-    api_key = os.getenv("SARVAM_API_KEY")
+    api_key = os.getenv("SARVAM_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("SARVAM_API_KEY is missing in backend/.env")
-    return SarvamAI(api_subscription_key=api_key)
+    try:
+        return SarvamAI(api_subscription_key=api_key, timeout=SARVAM_TIMEOUT_SECONDS)
+    except TypeError:
+        return SarvamAI(api_subscription_key=api_key)
 
 
 def run_tts(
@@ -80,6 +217,7 @@ def run_tts(
     client = get_client()
     chosen_model = model or DEFAULT_TTS_MODEL
     chosen_speaker = speaker or get_default_speaker(chosen_model, language_code)
+    model_info = get_model_info(chosen_model)
 
     start = time.perf_counter()
     response = client.text_to_speech.convert(
@@ -97,7 +235,9 @@ def run_tts(
         "audio_base64": response.audios[0],
         "latency_ms": latency_ms,
         "model": chosen_model,
+        "model_tier": model_info["tier"],
         "speaker": chosen_speaker,
+        "speech_sample_rate": speech_sample_rate,
         "request_id": getattr(response, "request_id", None),
     }
 
@@ -128,7 +268,10 @@ def run_stt_bytes(
         latency_ms = round((time.perf_counter() - start) * 1000, 1)
     finally:
         if os.path.exists(tmp_path):
-            os.remove(tmp_path)
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                logger.warning("Failed to remove temp audio file: %s", tmp_path)
 
     words = []
     if getattr(response, "words", None):
@@ -144,6 +287,9 @@ def run_stt_bytes(
     return {
         "transcript": getattr(response, "transcript", "") or "",
         "words": words,
+        "stt_model": "saaras:v4",
+        "stt_mode": mode,
+        "timestamp_granularity": "word",
         "latency_ms": latency_ms,
         "request_id": getattr(response, "request_id", None),
     }
@@ -172,10 +318,10 @@ def analyze_drift(original: str, heard_rounds: List[str]) -> str:
         f"Original input: {original}\n"
         f"{rounds_text}\n\n"
         "Respond in 3 concise bullets citing the EXACT words from Original vs Rounds (never speak hypothetically):\n"
-        "1. Real errors vs harmless formatting: separate actual dropped/wrong words from harmless formatting or script conversion (e.g. Romanised -> native script, 'Rs 1,450' -> words).\n"
+        "1. Real errors vs harmless formatting: ALWAYS treat dropped/changed AM/PM time markers, PNR/OTP/numbers, dates, or pronouns (e.g. your vs my) as REAL errors — NEVER harmless formatting. Separate those from harmless script conversion (Romanised -> native script) or equivalent currency formatting ('Rs 400' -> '₹400').\n"
         "2. Likely cause: code-switching, Romanised vs native input text, pace, speaker persona, or text normalization.\n"
         "3. One concrete next test using ONLY these EchoBreak controls: `pace` (0.5-2.0), `enable_preprocessing` (true/false), `speaker`, `model`, or rewriting the input text in native script. "
-        "Do NOT invent API flags like `native_script=true`, SSML tags, or fake `dict_id` values."
+        "Do NOT invent API flags like `native_script=true`, SSML tags, or fake `dict_id` values. Never alter pronouns when suggesting a rewrite."
     )
 
     response = client.chat.completions(
@@ -187,6 +333,7 @@ def analyze_drift(original: str, heard_rounds: List[str]) -> str:
     )
     return response.choices[0].message.content or ""
 
+
 def run_translate(
     text: str,
     target_language_code: str,
@@ -196,9 +343,11 @@ def run_translate(
     model: str = "mayura:v1",
 ) -> Dict[str, Any]:
     client = get_client()
+    if len(text) > 1000:
+        raise ValueError("Input text exceeds mayura:v1 1,000-character limit.")
     effective_mode = "formal" if target_language_code == "en-IN" and mode == "code-mixed" else mode
     kwargs: Dict[str, Any] = {
-        "input": text[:1000],  # mayura:v1 1,000-char limit
+        "input": text,
         "source_language_code": source_language_code,
         "target_language_code": target_language_code,
         "model": model,
