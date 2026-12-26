@@ -42,10 +42,13 @@ from sarvam_adapter import (
     SPEAKER_CATALOG,
     SUPPORTED_LANGUAGES,
     analyze_drift,
+    analyze_drift_with_meta,
+    format_redacted_exception,
     get_allowed_model_ids,
     get_available_models,
     get_default_speaker,
     get_model_info,
+    get_speaker_locale_warning,
     get_system_status,
     run_stt,
     run_stt_bytes,
@@ -279,6 +282,9 @@ class AnalyzeRequest(BaseModel):
     use_cache: bool = True
 
 
+TRANSLATE_ALLOWED_MODES = ("formal", "modern-colloquial", "classic-colloquial", "code-mixed")
+
+
 class TranslateRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=1000)
     target_language_code: str
@@ -291,6 +297,22 @@ class TranslateRequest(BaseModel):
     @classmethod
     def check_target(cls, v: str) -> str:
         return _validate_language(v)
+
+    @field_validator("source_language_code")
+    @classmethod
+    def check_source(cls, v: str) -> str:
+        if v == "auto":
+            return v
+        return _validate_language(v)
+
+    @field_validator("mode")
+    @classmethod
+    def check_mode(cls, v: str) -> str:
+        if v not in TRANSLATE_ALLOWED_MODES:
+            raise ValueError(
+                f"Unsupported translation mode '{v}'. Allowed: {', '.join(TRANSLATE_ALLOWED_MODES)}"
+            )
+        return v
 
 
 class HumanEvaluationRequest(BaseModel):
@@ -356,10 +378,9 @@ def _collect_warnings(
         warnings.append("High round count compounds STT errors across iterations.")
     if get_model_info(model).get("tier") == "production":
         warnings.append(f"Model '{model}' is a production model, not an unreleased beta model.")
-    if language and language not in ("en-IN", "hi-IN") and speaker and "_en_" in speaker:
-        warnings.append(
-            f"Speaker '{speaker}' is tagged for English and used as a cross-locale fallback for '{language}'; verify accent and pronunciation by listening."
-        )
+    speaker_warning = get_speaker_locale_warning(model, language, speaker)
+    if speaker_warning:
+        warnings.append(speaker_warning)
     return warnings
 
 
@@ -541,13 +562,20 @@ def list_cases(request: Request):
         if item.get("case_id"):
             tested_case_ids.add(item["case_id"])
 
-    enriched_cases = [
-        {
-            **c,
-            "tested_in_history": c.get("id") in tested_case_ids,
-        }
-        for c in cases
-    ]
+    enriched_cases = []
+    for c in cases:
+        lang = c.get("language", "en-IN")
+        default_v4_speaker = get_default_speaker("bulbul:v4-flash", lang)
+        fallback_note = get_speaker_locale_warning("bulbul:v4-flash", lang, default_v4_speaker)
+        enriched_cases.append(
+            {
+                **c,
+                "tested_in_history": c.get("id") in tested_case_ids,
+                "default_v4_speaker": default_v4_speaker,
+                "default_v4_is_fallback": fallback_note is not None,
+                "speaker_fallback_note": fallback_note,
+            }
+        )
 
     coverage = [
         {
@@ -599,7 +627,7 @@ def telephone_loop(req: TelephoneRequest, request: Request):
             use_cache=req.use_cache,
         )
     except Exception as e:
-        logger.exception("Telephone loop failed test_id=%s", test_id)
+        logger.error("Telephone loop failed test_id=%s: %s", test_id, format_redacted_exception(e))
         raise HTTPException(
             status_code=502,
             detail=f"Sarvam API error (test_id={test_id}): {sanitize_error_message(e)}",
@@ -686,7 +714,7 @@ def compare_models(req: CompareRequest, request: Request):
             use_cache=req.use_cache,
         )
     except Exception as e:
-        logger.exception("Model comparison failed test_id=%s", test_id)
+        logger.error("Model comparison failed test_id=%s: %s", test_id, format_redacted_exception(e))
         raise HTTPException(
             status_code=502,
             detail=f"Sarvam API comparison error (test_id={test_id}): {sanitize_error_message(e)}",
@@ -873,7 +901,7 @@ def verify_bug(req: BugCheckRequest, request: Request):
                 }
             )
     except Exception as e:
-        logger.exception("Bug check failed test_id=%s", test_id)
+        logger.error("Bug check failed test_id=%s: %s", test_id, format_redacted_exception(e))
         raise HTTPException(
             status_code=502,
             detail=f"Sarvam API error (test_id={test_id}): {sanitize_error_message(e)}",
@@ -977,7 +1005,7 @@ async def human_baseline(
             mode="codemix",
         )
     except Exception as e:
-        logger.exception("Human baseline STT failed")
+        logger.error("Human baseline STT failed: %s", format_redacted_exception(e))
         raise HTTPException(status_code=502, detail=f"Sarvam STT error: {sanitize_error_message(e)}")
 
     heard = stt["transcript"].strip()
@@ -1033,12 +1061,17 @@ def analyze(req: AnalyzeRequest, request: Request):
 
     enforce_rate_limit(request)
     try:
-        text = analyze_drift(req.original, req.heard)
+        meta = analyze_drift_with_meta(req.original, req.heard)
     except Exception as e:
-        logger.exception("Sarvam 105B analyze failed")
+        logger.error("Sarvam 105B analyze failed: %s", format_redacted_exception(e))
         raise HTTPException(status_code=502, detail=f"Sarvam 105B error: {sanitize_error_message(e)}")
 
-    result = {"text": text}
+    result = {
+        "text": meta["text"],
+        "model": meta["model"],
+        "latency_ms": meta["latency_ms"],
+        "request_id": meta["request_id"],
+    }
     set_cached(cache_key, result)
     return {**result, "cached": False}
 
@@ -1076,7 +1109,7 @@ def translate_text(req: TranslateRequest, request: Request):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.exception("Mayura Translate failed")
+        logger.error("Mayura Translate failed: %s", format_redacted_exception(e))
         raise HTTPException(status_code=502, detail=f"Mayura Translate error: {sanitize_error_message(e)}")
 
     set_cached(cache_key, result)

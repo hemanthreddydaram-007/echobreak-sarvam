@@ -1,32 +1,211 @@
 # EchoBreak
 
-Acoustic drift and telephone-loop QA lab for **Sarvam AI** speech and language models. EchoBreak feeds real Indian-language prompts through multi-round TTS -> STT loops, logs word-level WER/CER and timestamped diffs, back-translates the final round into English for meaning checks, and uses an LLM judge to separate factual dropouts from harmless script normalization.
+**Multilingual speech-model reliability and acoustic-drift testing platform for Sarvam AI.**
 
-## Live Links
-- **Web App (Vercel):** https://echobreak-sarvam.vercel.app
-- **Demo Video (~75s):** https://drive.google.com/file/d/1V2ydFBva7WpeM4KuoRc-Sf8ezafXJcKO/view?usp=sharing
-- **Backend API (Render):** https://echobreak-sarvam.onrender.com/docs
+Built for the **Sarvam End Hackathon — Special Track (Beta Testing)**.
 
-## Sarvam Products Integrated (4)
-| Product | Model / Endpoint | Role in EchoBreak |
-| :--- | :--- | :--- |
-| **Bulbul (TTS)** | `bulbul:v4-flash`, `bulbul:v3` | Multi-round speech synthesis with speaker, pace (0.5x-2.0x), and preprocessing toggles |
-| **Saaras (STT)** | `saaras:v4` (`codemix`) | Transcription with word-level timestamps powering clickable audio jump chips |
-| **Mayura (Translate)** | `mayura:v1` | One-click prompt translation into 10 Indian languages (native or Romanised) + automatic English back-translation of Round N |
-| **Sarvam 105B (LLM)** | `sarvam-105b` | Automated drift diagnosis separating real dropouts/mutations from harmless script flips |
+> **Current branch status (`feature/echobreak-v0.3-beta-testing`):** EchoBreak `v0.3.0` offline engineering is complete (**59/59** mocked backend tests passing, clean-room `requirements.lock` verified, frontend build verified earlier). **Live production deployments on Render and Vercel currently still serve `main` (`v0.2.0`).** See [Validation Status](#16-validation-status-and-truthful-evidence) before relying on any live claim.
 
-## 10 Indian Languages + en-IN Coverage
-`backend/test_cases.json` ships 19 ready-to-run presets covering **10 Indian languages** (`hi-IN`, `te-IN`, `ta-IN`, `bn-IN`, `mr-IN`, `gu-IN`, `kn-IN`, `ml-IN`, `pa-IN`, `od-IN`) plus `en-IN`, targeting code-mixing, Romanised vs. native scripts, PNRs, OTPs, currency, acronyms, and high-pace speech.
+---
 
-## Verified Findings (Reproducible Live)
-1. **Time-marker drop & re-insertion (`te_codemix_roman`, `bulbul:v4-flash` + `saaras:v4`):** On `"Mee train ticket PNR 651209 confirm ayindi, platform number 4 daggara 7:15 AM ki reach avvandi."`, Round 1 dropped `"AM"` (`7:15`), Round 2 stayed without `"AM"`, and Round 3 re-inserted `"AM"` despite Round 2's text lacking it.
-2. **Non-deterministic code-mix drift & WER inflation (`saaras:v4`):** Identical Romanised Telugu input shifted `mee -> me -> EME` in one run while converting to native Telugu script in another (inflating WER to `0.353 -> 0.294` even when audio remained intelligible).
-3. **LLM judge blind spot (`sarvam-105b`):** When auditing the `7:15 AM` run, `sarvam-105b` misclassified dropping `"AM"` as harmless formatting and flipped the Telugu pronoun *"your"* to *"my"* in its suggested rewrite.
+## 1. Hackathon and Project Overview
 
-## Architecture & Repository Structure
-- `backend/` -- FastAPI server (`main.py`), unified Sarvam SDK adapter (`sarvam_adapter.py`), disk hash cache (`cache_store.py` for 0-credit repeat runs), 11-locale presets (`test_cases.json`), and human baselines (`baselines.json`).
-- `web/` -- Next.js App Router frontend (`app/page.tsx`, `components/DriftChart.tsx`, `lib/api.ts`) with per-round audio players, clickable `@ timestamp` jump chips, SVG WER/CER drift chart, Mayura controls + EN meaning check, and Sarvam 105B diagnosis.
+EchoBreak evaluates how Sarvam AI speech and language models behave under repeated **TTS → STT telephone loops** across Indian languages, code-mixed utterances, numbers, currency, PNR/OTP codes, dates, acronyms, and time markers.
 
-## Local Setup
-- **Backend:** `cd backend` -> activate `.venv` -> `pip install -r requirements.txt` -> copy `.env.example` to `.env` (set `SARVAM_API_KEY`) -> `uvicorn main:app --reload --host 127.0.0.1 --port 8000`
-- **Frontend:** `cd web` -> copy `.env.example` to `.env.local` -> `npm install` -> `npm run dev`
+It separates **public demo runs** (isolated, unverified) from **protected reviewer runs** (Bearer-authenticated), keeps deterministic WER/CER metrics separate from auxiliary LLM explanations and human judgments, and exports reproducible JSON, CSV, and Markdown reports.
+
+## 2. Problem Statement
+
+Single-shot speech tests hide compounding errors that appear when synthesized audio is re-transcribed and re-synthesized in real voice workflows. Dropping a single token (`AM`/`PM`, digit, currency unit, or pronoun) can silently invert meaning while overall WER looks acceptable.
+
+## 3. Key Features
+
+- **Multi-round TTS → STT telephone loops** with per-round transcript propagation and WER/CER always scored against the original reference text.
+- **Model comparison** between `bulbul:v4-flash` and `bulbul:v3` (plus optional env-configured `PREVIEW_TTS_MODEL` — currently **BLOCKED/unset**).
+- **9-category drift detection** with Unicode NFC normalization, Indic matra preservation, cross-script pronoun checks, attached time markers (`7pm`/`7:15am`), and currency word-expansion warnings.
+- **Public Demo vs Protected Reviewer isolation** with separate `demo_*.json` and `reviewer_*.json` stores, exclusive `Authorization: Bearer <ADMIN_API_TOKEN>` auth, and honest identity flags (`reviewer_identity_verified: false`, `reviewer_verified: false`).
+- **Hardened backend**: fail-closed SDK timeout, shared `redact_text()` for HTTP responses and server logs (`format_redacted_exception()`), proxy-aware rate limiting, disk cache TTL/max-entry pruning, and formula-safe CSV exports.
+- **Zero-call live validator CLI** (`backend/live_validate.py`) that defaults to dry-run mode unless `--confirm-live` is passed.
+
+## 4. System Architecture Overview
+
+```mermaid
+flowchart LR
+    Browser["Browser"]
+    Web["Next.js 16 UI (Vercel)"]
+    API["FastAPI Backend (Render)"]
+    Cache["Disk Cache (backend/cache/)"]
+    Stores["Isolated JSON Stores (demo / reviewer)"]
+    Sarvam["Sarvam AI APIs (Bulbul / Saaras / Mayura / 105B)"]
+
+    Browser --> Web
+    Browser -->|"REST JSON / Bearer Auth"| API
+    API --> Cache
+    API --> Stores
+    API -->|"Timeout-enforced SDK"| Sarvam
+```
+
+For full diagrams (telephone loop, request lifecycle, auth/isolation, deployment), see [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md).
+
+## 5. Technology Stack
+
+- **Frontend:** Next.js `16.5.3`, React `19.3.1`, TypeScript `^5`, Tailwind CSS `4.3.3`
+- **Backend:** FastAPI `0.115.6`, Uvicorn `0.32.1`, Python `3.12.7`, `sarvamai==0.1.52`, `jiwer==4.0.0`
+- **CI/Hosting:** GitHub Actions (`.github/workflows/ci.yml`), Render (`render.yaml`), Vercel
+
+## 6. Supported Languages (11 Locales) & 19 Presets
+
+Total preset corpus: **1,445 raw / 1,446 NFC characters** (`bn-IN` contains 1 non-NFC char `U+09DF`).
+
+| Locale | Language | Presets | `bulbul:v4-flash` Default | Cross-Locale Fallback? |
+|---|---|---:|---|---|
+| `en-IN` | English (India) | 3 | `simran_en_customer` | No |
+| `hi-IN` | Hindi | 3 | `aparna_hi_customer` | No |
+| `te-IN` | Telugu | 4 | `simran_en_customer` | Yes (explicitly flagged) |
+| `ta-IN` | Tamil | 2 | `simran_en_customer` | Yes (explicitly flagged) |
+| `bn-IN` | Bengali | 1 | `simran_en_customer` | Yes (explicitly flagged) |
+| `mr-IN` | Marathi | 1 | `simran_en_customer` | Yes (explicitly flagged) |
+| `gu-IN` | Gujarati | 1 | `simran_en_customer` | Yes (explicitly flagged) |
+| `kn-IN` | Kannada | 1 | `simran_en_customer` | Yes (explicitly flagged) |
+| `ml-IN` | Malayalam | 1 | `simran_en_customer` | Yes (explicitly flagged) |
+| `pa-IN` | Punjabi | 1 | `simran_en_customer` | Yes (explicitly flagged) |
+| `od-IN` | Odia | 1 | `simran_en_customer` | Yes (explicitly flagged) |
+
+> `SPEAKER_CATALOG["bulbul:v4-flash"]` currently contains English, Hindi, and EN/HI speakers only. All 13 presets across the 9 other locales explicitly return `default_v4_is_fallback: true` and `speaker_fallback_note` from `GET /api/cases`.
+
+## 7. Evaluation Methodology
+
+1. Synthesize round input text via Bulbul TTS (`audios[0]` WAV).
+2. Transcribe WAV via Saaras STT (`mode="codemix"`, word timestamps).
+3. Feed round `r` STT transcript into round `r+1` TTS input.
+4. Score **every round** against the **original reference text** using `jiwer` WER/CER and deterministic drift rules.
+5. Keep human judgments and auxiliary Sarvam 105B explanations separate from deterministic metrics.
+
+See [docs/BETA_TESTING_METHODOLOGY.md](docs/BETA_TESTING_METHODOLOGY.md).
+
+## 8. Project Repository Structure
+
+```text
+echobreak-sarvam/
+├── .github/workflows/ci.yml   # Backend unittest + frontend tsc/build CI
+├── backend/                   # FastAPI API, Sarvam adapter, drift eval, CLI validator, tests
+├── docs/                      # Architecture, audits, ledgers, protocols, handover docs
+├── web/                       # Next.js 16 frontend (App Router, 7 tabs, 4 components)
+└── render.yaml                # Render deployment configuration
+```
+
+Full module-by-module tree and dependency map: [docs/REPOSITORY_ARCHITECTURE.md](docs/REPOSITORY_ARCHITECTURE.md).
+
+## 9. Installation and Setup
+
+### Prerequisites
+- Python `3.12`
+- Node.js `22` (or compatible LTS) and `npm`
+
+### Backend setup
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
+pip install -r requirements.lock
+cp .env.example .env
+```
+
+### Frontend setup
+```bash
+cd web
+npm ci
+cp .env.example .env.local
+```
+
+## 10. Environment Configuration
+
+Copy the example templates and populate values locally (never commit `.env` or `.env.local`).
+
+**`backend/.env.example` variable names:**
+`SARVAM_API_KEY`, `DEFAULT_TTS_MODEL`, `PREVIEW_TTS_MODEL`, `ALLOWED_ORIGINS`, `SARVAM_TIMEOUT_SECONDS`, `RATE_LIMIT_MAX_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS`, `TRUSTED_PROXY_COUNT`, `ADMIN_API_TOKEN`, `DEMO_MODE`, `CACHE_TTL_SECONDS`, `CACHE_MAX_ENTRIES`, `LOG_LEVEL`.
+
+**`web/.env.example` variable names:**
+`NEXT_PUBLIC_API_URL`.
+
+## 11. Running Locally
+
+### Backend
+```bash
+cd backend
+uvicorn main:app --reload --port 8000
+```
+API docs are served at `http://127.0.0.1:8000/docs`.
+
+### Frontend
+```bash
+cd web
+npm run dev
+```
+Open `http://localhost:3000`.
+
+## 12. Testing Instructions
+
+```bash
+# Backend unit & integration tests (offline, mocked — 59 tests)
+cd backend
+python -m unittest discover -s tests -v
+
+# Zero-call live validator dry-run (no API credits spent)
+python live_validate.py --checks tts_v4,stt,translate,llm,telephone --max-calls 2 --rounds 1 --timeout-s 10 --max-retries 0
+
+# Frontend typecheck & production build
+cd ../web
+npx tsc --noEmit
+npm run build
+```
+
+## 13. API Documentation and Authentication
+
+- **Public & demo endpoints:** `/health`, `/api/status`, `/api/cases`, `/api/baselines`, `/api/demo/*` (strictly isolated, unverified demo data; no delete/prune).
+- **Protected reviewer endpoints:** `/api/history*`, `/api/evaluations`, `/api/export/{test_id}`, `/api/baseline`, `/api/cache/prune` require **exclusively** `Authorization: Bearer <ADMIN_API_TOKEN>`. Legacy `X-EchoBreak-Token` returns `401`. If `ADMIN_API_TOKEN` is unset, protected endpoints fail closed with `403`.
+- A shared admin token authenticates access only — it does **not** verify individual reviewer identity.
+
+## 14. Deployment Information
+
+- **Live Frontend (Vercel):** `https://echobreak-sarvam.vercel.app` (currently `main` / `v0.2.0`)
+- **Live Backend (Render):** `https://echobreak-sarvam.onrender.com/docs` (currently `main` / `v0.2.0`)
+- **`v0.3.0` (`feature/echobreak-v0.3-beta-testing`):** Not yet merged or deployed.
+
+## 15. Current Limitations and Known Blockers
+
+1. **`PREVIEW_TTS_MODEL` unset (`BLOCKED`):** Official Sarvam Early Preview model ID has not been supplied.
+2. **Human baselines empty:** `backend/baselines.json` is currently `[]`.
+3. **Partial live API validation:** Only `bulbul:v4-flash` and `saaras:v4` have verified live calls. `mayura:v1`, `sarvam-105b`, multi-round live loops, and the full 11-locale matrix remain **NOT TESTED** live pending Indus credit-balance verification (budget ceiling: 750 credits, 250 reserve).
+4. **Cross-locale speaker fallback:** 9 non-EN/non-HI locales fall back to `simran_en_customer` on `bulbul:v4-flash`.
+5. **`v0.3.0` undeployed:** Render and Vercel still serve `v0.2.0`.
+
+## 16. Validation Status and Truthful Evidence
+
+| Area | Status | Evidence |
+|---|---|---|
+| Backend offline suite | **PASS** | `59/59` mocked tests (`unittest`) + clean-room `requirements.lock` install |
+| Zero-call validator dry-run | **PASS** | `calls_used: 0`, `api_key_configured: true`, `preview_tts_configured: false` |
+| `bulbul:v4-flash` TTS | **VERIFIED LIVE** | 1 authorized call earlier (HTTP `200`, `1659.7 ms`, `7.68s` WAV) |
+| `saaras:v4` STT | **VERIFIED LIVE** | 1 authorized call earlier (HTTP `200`, `692.5 ms`, temp file cleaned) |
+| `mayura:v1` / `sarvam-105b` / 2-round loop / D1–D4 | **NOT TESTED** (live) | Offline mocked tests pass; live runs pending budget gate |
+| Official Early Preview (`PREVIEW_TTS_MODEL`) | **BLOCKED** | Official model ID unset |
+| Human baselines (`backend/baselines.json`) | **BLOCKED** | Empty (`[]`) |
+
+## 17. Documentation Index
+
+Start with [docs/README.md](docs/README.md), or jump directly to:
+- [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md)
+- [docs/REPOSITORY_ARCHITECTURE.md](docs/REPOSITORY_ARCHITECTURE.md)
+- [docs/BACKEND_FINAL_READINESS.md](docs/BACKEND_FINAL_READINESS.md)
+- [docs/FRONTEND_DEPARTMENT_HANDOVER.md](docs/FRONTEND_DEPARTMENT_HANDOVER.md)
+- [docs/QA_TESTER_HANDOVER.md](docs/QA_TESTER_HANDOVER.md)
+
+## 18. Contributing
+
+1. Work on a feature branch off `main`.
+2. Never commit `.env`, API keys, tokens, or generated audio/cache files.
+3. Run the backend `unittest` suite and frontend `tsc --noEmit` + `npm run build` before opening a PR.
+4. Keep claims grounded in executed tests and clearly label mocked vs live vs blocked status.
+
+*(No `LICENSE` file is currently present in this repository.)*

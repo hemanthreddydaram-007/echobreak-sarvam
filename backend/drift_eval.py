@@ -9,9 +9,10 @@ from typing import Any, Dict, List, Optional
 
 from jiwer import cer, wer
 
-TIME_MARKER_RE = re.compile(r"\b(am|pm)\b", re.IGNORECASE)
+TIME_MARKER_RE = re.compile(r"(?:(?<=\d)|(?<!\w))(am|pm)\b", re.IGNORECASE)
 DIGIT_RE = re.compile(r"\d+")
 CURRENCY_SYMBOL_RE = re.compile(r"(₹|\brs\.?\b|\brupees?\b|\binr\b)", re.IGNORECASE)
+CURRENCY_WORDS = ("rupee", "hundred", "thousand", "lakh", "crore", "रुपये", "రూపాయలు", "ரூபாய்")
 
 CANONICAL_PRONOUNS: Dict[str, str] = {
     # 2nd-person possessive
@@ -152,7 +153,7 @@ def categorize_error(
         if (
             exp_nums
             and not hrd_nums
-            and ("rupee" in hrd_lower or "hundred" in hrd_lower or "thousand" in hrd_lower)
+            and any(kw in hrd_lower for kw in CURRENCY_WORDS)
         ):
             return {
                 "category": "currency_format",

@@ -1,8 +1,10 @@
 import base64
 import logging
 import os
+import re
 import tempfile
 import time
+import traceback
 from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
@@ -14,7 +16,11 @@ logger = logging.getLogger("echobreak.adapter")
 
 DEFAULT_TTS_MODEL = os.getenv("DEFAULT_TTS_MODEL", "bulbul:v4-flash").strip() or "bulbul:v4-flash"
 PREVIEW_TTS_MODEL = os.getenv("PREVIEW_TTS_MODEL", "").strip()
-SARVAM_TIMEOUT_SECONDS = float(os.getenv("SARVAM_TIMEOUT_SECONDS", "45"))
+SARVAM_TIMEOUT_SECONDS = max(1.0, min(float(os.getenv("SARVAM_TIMEOUT_SECONDS", "45")), 120.0))
+
+_BEARER_RE = re.compile(r"(Bearer\s+)\S+", re.IGNORECASE)
+_SUBKEY_RE = re.compile(r"(api[-_]?subscription[-_]?key[\"']?\s*[:=]\s*)\S+", re.IGNORECASE)
+_SK_RE = re.compile(r"\bsk[-_][A-Za-z0-9]{12,}\b")
 
 SUPPORTED_LANGUAGES: List[str] = [
     "en-IN",
@@ -137,6 +143,30 @@ def get_default_speaker(model: str, language_code: str) -> str:
     return DEFAULT_SPEAKERS_BY_LANG.get(language_code, "simran_en_customer")
 
 
+def get_speaker_locale_warning(
+    model: str, language_code: Optional[str], speaker: Optional[str]
+) -> Optional[str]:
+    """Return an explicit warning when a locale-tagged speaker is used outside its tagged locale."""
+    if not language_code or not speaker:
+        return None
+    if "_enhi_" in speaker and language_code not in ("en-IN", "hi-IN"):
+        return (
+            f"Speaker '{speaker}' is tagged for English/Hindi and used as a cross-locale fallback "
+            f"for '{language_code}'; not verified as a native voice for '{language_code}'."
+        )
+    if "_en_" in speaker and language_code != "en-IN":
+        return (
+            f"Speaker '{speaker}' is tagged for English and used as a cross-locale fallback "
+            f"for '{language_code}'; verify accent and pronunciation by listening."
+        )
+    if "_hi_" in speaker and language_code != "hi-IN":
+        return (
+            f"Speaker '{speaker}' is tagged for Hindi and used as a cross-locale fallback "
+            f"for '{language_code}'; verify accent and pronunciation by listening."
+        )
+    return None
+
+
 def get_system_status() -> Dict[str, Any]:
     api_key_present = bool(os.getenv("SARVAM_API_KEY", "").strip())
     preview_configured = bool(PREVIEW_TTS_MODEL)
@@ -185,15 +215,30 @@ def get_system_status() -> Dict[str, Any]:
     }
 
 
-def sanitize_error_message(exc: Exception) -> str:
-    msg = str(exc)
+def redact_text(msg: str) -> str:
+    """Redact Bearer tokens, subscription keys, sk-* patterns, and configured secrets before truncation."""
+    cleaned = _BEARER_RE.sub(r"\1[REDACTED]", msg)
+    cleaned = _SUBKEY_RE.sub(r"\1[REDACTED]", cleaned)
+    cleaned = _SK_RE.sub("[REDACTED]", cleaned)
     for secret_env in ("SARVAM_API_KEY", "ADMIN_API_TOKEN"):
         secret_val = os.getenv(secret_env, "").strip()
-        if secret_val and secret_val in msg:
-            msg = msg.replace(secret_val, "[REDACTED]")
-    if len(msg) > 260:
-        msg = msg[:257] + "..."
-    return msg
+        if secret_val and secret_val in cleaned:
+            cleaned = cleaned.replace(secret_val, "[REDACTED]")
+    if len(cleaned) > 260:
+        cleaned = cleaned[:257] + "..."
+    return cleaned
+
+
+def sanitize_error_message(exc: Exception) -> str:
+    return redact_text(str(exc))
+
+
+def format_redacted_exception(exc: BaseException) -> str:
+    """Format exception type, redacted message, and stack frames without exposing raw secrets."""
+    frames = "".join(traceback.format_tb(exc.__traceback__)).strip()
+    safe_msg = redact_text(str(exc))
+    header = f"{type(exc).__name__}: {safe_msg}"
+    return f"{header}\n{frames}" if frames else header
 
 
 def get_client() -> SarvamAI:
@@ -202,8 +247,10 @@ def get_client() -> SarvamAI:
         raise RuntimeError("SARVAM_API_KEY is missing in backend/.env")
     try:
         return SarvamAI(api_subscription_key=api_key, timeout=SARVAM_TIMEOUT_SECONDS)
-    except TypeError:
-        return SarvamAI(api_subscription_key=api_key)
+    except TypeError as exc:
+        raise RuntimeError(
+            "Installed sarvamai SDK does not support explicit timeout; refusing unbounded network calls."
+        ) from exc
 
 
 def run_tts(
@@ -276,7 +323,7 @@ def run_stt_bytes(
             try:
                 os.remove(tmp_path)
             except OSError:
-                logger.warning("Failed to remove temp audio file: %s", tmp_path)
+                logger.warning("Failed to remove temp audio file: %s", os.path.basename(tmp_path))
 
     words = []
     if getattr(response, "words", None):
@@ -313,7 +360,7 @@ def run_stt(
     )
 
 
-def analyze_drift(original: str, heard_rounds: List[str]) -> str:
+def analyze_drift_with_meta(original: str, heard_rounds: List[str]) -> Dict[str, Any]:
     client = get_client()
     rounds_text = "\n".join(
         f"Round {i + 1}: {text}" for i, text in enumerate(heard_rounds)
@@ -329,6 +376,7 @@ def analyze_drift(original: str, heard_rounds: List[str]) -> str:
         "Do NOT invent API flags like `native_script=true`, SSML tags, or fake `dict_id` values. Never alter pronouns when suggesting a rewrite."
     )
 
+    start = time.perf_counter()
     response = client.chat.completions(
         model="sarvam-105b",
         messages=[{"role": "user", "content": prompt}],
@@ -336,7 +384,18 @@ def analyze_drift(original: str, heard_rounds: List[str]) -> str:
         temperature=0.2,
         reasoning_effort=None,
     )
-    return response.choices[0].message.content or ""
+    latency_ms = round((time.perf_counter() - start) * 1000, 1)
+    text = response.choices[0].message.content or ""
+    return {
+        "text": text,
+        "model": "sarvam-105b",
+        "latency_ms": latency_ms,
+        "request_id": getattr(response, "request_id", None),
+    }
+
+
+def analyze_drift(original: str, heard_rounds: List[str]) -> str:
+    return analyze_drift_with_meta(original, heard_rounds)["text"]
 
 
 def run_translate(
@@ -366,8 +425,12 @@ def run_translate(
     response = client.text.translate(**kwargs)
     latency_ms = round((time.perf_counter() - start) * 1000, 1)
 
+    translated_text = getattr(response, "translated_text", "") or ""
+    if not translated_text.strip():
+        raise RuntimeError("Mayura Translate returned an empty translation.")
+
     return {
-        "translated_text": getattr(response, "translated_text", "") or "",
+        "translated_text": translated_text,
         "source_language_code": getattr(response, "source_language_code", source_language_code),
         "target_language_code": target_language_code,
         "model": model,

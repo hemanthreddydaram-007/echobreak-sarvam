@@ -63,6 +63,18 @@ class DriftEvalTests(unittest.TestCase):
         self.assertEqual(res["severity"], "critical")
         self.assertFalse(res["is_harmless_candidate"])
 
+    def test_attached_time_marker_loss_is_critical(self):
+        res = categorize_error("replace", "7pm", "7")
+        self.assertEqual(res["category"], "time_marker_loss")
+        self.assertEqual(res["severity"], "critical")
+        self.assertFalse(res["is_harmless_candidate"])
+
+    def test_indic_currency_word_expansion_requires_verification(self):
+        res = categorize_error("replace", "rs 400", "चार सौ रुपये")
+        self.assertEqual(res["category"], "currency_format")
+        self.assertEqual(res["severity"], "warning")
+        self.assertFalse(res["is_harmless_candidate"])
+
     def test_currency_format_is_harmless_candidate(self):
         res = categorize_error("replace", "rs 400", "₹400")
         self.assertEqual(res["category"], "currency_format")
@@ -181,6 +193,218 @@ class ApiIntegrationTests(IsolatedStoreMixin, unittest.TestCase):
             json={"text": "hello", "language": "en-IN", "model": "fake-preview-99"},
         )
         self.assertEqual(r2.status_code, 422)
+
+    def test_translate_validation_and_error_redaction(self):
+        # Whitespace-only -> 400
+        self.assertEqual(
+            self.client.post(
+                "/api/translate",
+                json={"text": "   ", "target_language_code": "hi-IN"},
+            ).status_code,
+            400,
+        )
+        # Invalid source_language_code -> 422
+        self.assertEqual(
+            self.client.post(
+                "/api/translate",
+                json={"text": "hello", "source_language_code": "xx-YY", "target_language_code": "hi-IN"},
+            ).status_code,
+            422,
+        )
+        # Invalid mode -> 422
+        self.assertEqual(
+            self.client.post(
+                "/api/translate",
+                json={"text": "hello", "target_language_code": "hi-IN", "mode": "bogus-mode"},
+            ).status_code,
+            422,
+        )
+        # Oversized (> 1000 chars) -> 422
+        self.assertEqual(
+            self.client.post(
+                "/api/translate",
+                json={"text": "a" * 1001, "target_language_code": "hi-IN"},
+            ).status_code,
+            422,
+        )
+        # Valid mocked call
+        with (
+            patch.object(api_main, "get_cached", return_value=None),
+            patch.object(api_main, "set_cached"),
+            patch.object(
+                api_main,
+                "run_translate",
+                return_value={
+                    "translated_text": "नमस्ते 4829",
+                    "source_language_code": "en-IN",
+                    "target_language_code": "hi-IN",
+                    "model": "mayura:v1",
+                    "mode": "code-mixed",
+                    "output_script": None,
+                    "latency_ms": 140.2,
+                    "request_id": "tr_mock_1",
+                },
+            ),
+        ):
+            ok = self.client.post(
+                "/api/translate",
+                json={"text": "Hello 4829", "source_language_code": "en-IN", "target_language_code": "hi-IN"},
+            )
+            self.assertEqual(ok.status_code, 200)
+            self.assertEqual(ok.json()["request_id"], "tr_mock_1")
+            self.assertFalse(ok.json()["cached"])
+
+        # SDK failure -> 502 with secret redacted
+        with (
+            patch.dict(os.environ, {"SARVAM_API_KEY": "secret-tr-key-123"}),
+            patch.object(api_main, "get_cached", return_value=None),
+            patch.object(api_main, "run_translate", side_effect=RuntimeError("fail secret-tr-key-123")),
+        ):
+            err = self.client.post(
+                "/api/translate",
+                json={"text": "Hello 4829", "target_language_code": "hi-IN"},
+            )
+            self.assertEqual(err.status_code, 502)
+            self.assertNotIn("secret-tr-key-123", err.text)
+            self.assertIn("[REDACTED]", err.text)
+
+    def test_analyze_drift_with_meta_captures_latency_and_request_id(self):
+        import sarvam_adapter
+        from types import SimpleNamespace
+
+        fake_client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=lambda **kwargs: SimpleNamespace(
+                    request_id="llm_meta_1",
+                    choices=[SimpleNamespace(message=SimpleNamespace(content="- mock bullet"))],
+                )
+            )
+        )
+        with patch.object(sarvam_adapter, "get_client", return_value=fake_client):
+            meta = sarvam_adapter.analyze_drift_with_meta("orig", ["heard"])
+            self.assertEqual(meta["text"], "- mock bullet")
+            self.assertEqual(meta["request_id"], "llm_meta_1")
+            self.assertEqual(meta["model"], "sarvam-105b")
+            self.assertIsInstance(meta["latency_ms"], float)
+
+    def test_analyze_endpoint_returns_metadata_and_redacts_errors(self):
+        with (
+            patch.object(api_main, "get_cached", return_value=None),
+            patch.object(api_main, "set_cached"),
+            patch.object(
+                api_main,
+                "analyze_drift_with_meta",
+                return_value={
+                    "text": "- AM marker dropped",
+                    "model": "sarvam-105b",
+                    "latency_ms": 210.5,
+                    "request_id": "llm_api_1",
+                },
+            ),
+        ):
+            r = self.client.post(
+                "/api/analyze",
+                json={"original": "7:15 AM", "heard": ["7:15"], "use_cache": False},
+            )
+            self.assertEqual(r.status_code, 200)
+            body = r.json()
+            self.assertEqual(body["text"], "- AM marker dropped")
+            self.assertEqual(body["model"], "sarvam-105b")
+            self.assertEqual(body["request_id"], "llm_api_1")
+            self.assertEqual(body["latency_ms"], 210.5)
+
+        with (
+            patch.dict(os.environ, {"SARVAM_API_KEY": "secret-llm-key-77"}),
+            patch.object(api_main, "get_cached", return_value=None),
+            patch.object(
+                api_main,
+                "analyze_drift_with_meta",
+                side_effect=RuntimeError("boom secret-llm-key-77"),
+            ),
+        ):
+            err = self.client.post(
+                "/api/analyze",
+                json={"original": "7:15 AM", "heard": ["7:15"], "use_cache": False},
+            )
+            self.assertEqual(err.status_code, 502)
+            self.assertNotIn("secret-llm-key-77", err.text)
+            self.assertIn("[REDACTED]", err.text)
+
+    def test_bug_check_recurrence_and_markdown_report(self):
+        fake_wav = make_test_wav_b64(0.1, 16000)
+        stt_seq = iter(["Mee train 7:15", "Mee train 7:15", "Mee train 7:15 AM"])
+        with (
+            patch.object(api_main, "get_cached", return_value=None),
+            patch.object(api_main, "set_cached"),
+            patch.object(
+                api_main,
+                "run_tts",
+                return_value={
+                    "audio_base64": fake_wav,
+                    "latency_ms": 100.0,
+                    "model": "bulbul:v4-flash",
+                    "model_tier": "production",
+                    "speaker": "simran_en_customer",
+                    "request_id": "tts_bug_1",
+                },
+            ),
+            patch.object(
+                api_main,
+                "run_stt",
+                side_effect=lambda **kw: {
+                    "transcript": next(stt_seq),
+                    "words": [],
+                    "latency_ms": 80.0,
+                    "request_id": "stt_bug_1",
+                },
+            ),
+        ):
+            r = self.client.post(
+                "/api/bug",
+                json={
+                    "text": "Mee train 7:15 AM",
+                    "language": "te-IN",
+                    "model": "bulbul:v4-flash",
+                    "runs": 3,
+                    "use_cache": False,
+                },
+            )
+            self.assertEqual(r.status_code, 200)
+            data = r.json()
+            self.assertTrue(data["voice_suspect"])
+            self.assertIn("2/3", data["report"])
+            self.assertIn("stt_bug_1", data["report"])
+
+    def test_baseline_save_with_bearer_and_list(self):
+        orig_file = api_main.BASELINES_FILE
+        api_main.BASELINES_FILE = Path(self.tmp_dir.name) / "baselines.json"
+        try:
+            with (
+                patch.dict(os.environ, {"ADMIN_API_TOKEN": "tok-base-1"}),
+                patch.object(
+                    api_main,
+                    "run_stt_bytes",
+                    return_value={
+                        "transcript": "hello world",
+                        "words": [],
+                        "latency_ms": 50.0,
+                        "request_id": "stt_base_1",
+                    },
+                ),
+            ):
+                r = self.client.post(
+                    "/api/baseline",
+                    data={"text": "hello world", "language": "en-IN", "case_id": "c1", "save": "true"},
+                    files={"audio": ("sample.wav", b"RIFFdemo", "audio/wav")},
+                    headers={"Authorization": "Bearer tok-base-1"},
+                )
+                self.assertEqual(r.status_code, 200)
+                self.assertEqual(r.json()["wer"], 0.0)
+                listed = self.client.get("/api/baselines")
+                self.assertEqual(listed.status_code, 200)
+                self.assertEqual(len(listed.json()["baselines"]), 1)
+        finally:
+            api_main.BASELINES_FILE = orig_file
 
     def test_telephone_demo_flow_history_eval_and_exports(self):
         fake_wav = make_test_wav_b64(0.15, 16000)
@@ -591,6 +815,91 @@ class CacheRetentionTests(unittest.TestCase):
             limiter._hits[f"10.0.{i // 250}.{i % 250}"].append(old)
         self.assertTrue(limiter.check("203.0.113.99"))
         self.assertLessEqual(len(limiter._hits), 2)
+
+
+class LogRedactionAndSpeakerCatalogTests(unittest.TestCase):
+    def setUp(self):
+        from fastapi.testclient import TestClient
+
+        self.client = TestClient(api_main.app)
+
+    def test_server_logs_redact_secrets_and_preserve_stack_frames(self):
+        secret_api = "sarvam-fake-log-secret-777"
+        secret_admin = "admin-fake-log-token-888"
+        raw_err = (
+            f"Upstream error Bearer my.jwt.tok api_subscription_key=subkey999 "
+            f"sk-abcdef1234567890 {secret_api} {secret_admin}"
+        )
+
+        def boom(*args, **kwargs):
+            raise RuntimeError(raw_err)
+
+        with (
+            patch.dict(os.environ, {"SARVAM_API_KEY": secret_api, "ADMIN_API_TOKEN": secret_admin}),
+            patch.object(api_main, "analyze_drift_with_meta", side_effect=boom),
+            patch.object(api_main, "run_translate", side_effect=boom),
+        ):
+            with self.assertLogs("echobreak.api", level="ERROR") as cm:
+                r1 = self.client.post(
+                    "/api/analyze",
+                    json={"original": "Pay Rs 500", "heard": ["Pay Rs 50"], "use_cache": False},
+                )
+                r2 = self.client.post(
+                    "/api/translate",
+                    json={
+                        "text": "Hello world",
+                        "source_language_code": "en-IN",
+                        "target_language_code": "hi-IN",
+                        "mode": "formal",
+                        "use_cache": False,
+                    },
+                )
+
+        self.assertEqual(r1.status_code, 502)
+        self.assertEqual(r2.status_code, 502)
+        combined_logs = "\n".join(cm.output)
+        for forbidden in (
+            "my.jwt.tok",
+            "subkey999",
+            "sk-abcdef1234567890",
+            secret_api,
+            secret_admin,
+        ):
+            self.assertNotIn(forbidden, combined_logs)
+            self.assertNotIn(forbidden, r1.text)
+            self.assertNotIn(forbidden, r2.text)
+        self.assertIn("[REDACTED]", combined_logs)
+        self.assertIn("File ", combined_logs)
+        self.assertIn(", line ", combined_logs)
+
+    def test_cases_expose_explicit_speaker_fallback_flags(self):
+        r = self.client.get("/api/cases")
+        self.assertEqual(r.status_code, 200)
+        cases = r.json()["cases"]
+        self.assertEqual(len(cases), 19)
+        non_fallback = [c for c in cases if not c["default_v4_is_fallback"]]
+        fallback = [c for c in cases if c["default_v4_is_fallback"]]
+        self.assertEqual(len(non_fallback), 6)
+        self.assertEqual(len(fallback), 13)
+        for c in non_fallback:
+            self.assertIn(c["language"], ("en-IN", "hi-IN"))
+            self.assertIsNone(c["speaker_fallback_note"])
+        for c in fallback:
+            self.assertNotIn(c["language"], ("en-IN", "hi-IN"))
+            self.assertTrue(c["speaker_fallback_note"])
+            self.assertIn(c["default_v4_speaker"], c["speaker_fallback_note"])
+
+    def test_speaker_locale_warning_covers_en_hi_and_enhi_tags(self):
+        import sarvam_adapter
+
+        self.assertIsNone(sarvam_adapter.get_speaker_locale_warning("bulbul:v4-flash", "en-IN", "simran_en_customer"))
+        self.assertIsNone(sarvam_adapter.get_speaker_locale_warning("bulbul:v4-flash", "hi-IN", "aparna_hi_customer"))
+        self.assertIsNone(sarvam_adapter.get_speaker_locale_warning("bulbul:v4-flash", "en-IN", "shubh_enhi_banking"))
+        self.assertIsNone(sarvam_adapter.get_speaker_locale_warning("bulbul:v4-flash", "hi-IN", "shubh_enhi_banking"))
+        self.assertIsNotNone(sarvam_adapter.get_speaker_locale_warning("bulbul:v4-flash", "hi-IN", "simran_en_customer"))
+        self.assertIsNotNone(sarvam_adapter.get_speaker_locale_warning("bulbul:v4-flash", "te-IN", "simran_en_customer"))
+        self.assertIsNotNone(sarvam_adapter.get_speaker_locale_warning("bulbul:v4-flash", "en-IN", "aparna_hi_customer"))
+        self.assertIsNotNone(sarvam_adapter.get_speaker_locale_warning("bulbul:v4-flash", "ta-IN", "shubh_enhi_banking"))
 
 
 if __name__ == "__main__":

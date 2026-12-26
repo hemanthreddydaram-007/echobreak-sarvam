@@ -156,7 +156,26 @@ export default function HomePage() {
     }
     if (evalRes.status === "fulfilled") {
       setEvaluations(evalRes.value);
+    } else {
+      setEvaluations([]);
+      setError(
+        evalRes.reason instanceof Error
+          ? evalRes.reason.message
+          : "Failed to load evaluations."
+      );
     }
+  };
+
+  const clearSessionRunState = () => {
+    setRounds([]);
+    setWarnings([]);
+    setDiagnosis("");
+    setBackTranslation(null);
+    setBackTranslateError(null);
+    setCompareResult(null);
+    setBugResult(null);
+    setLastTestId("");
+    setCachedHit(null);
   };
 
   const handleUnlockReviewer = async () => {
@@ -173,6 +192,7 @@ export default function HomePage() {
     try {
       const items = await fetchHistory(50, "reviewer", candidate);
       const evals = await fetchEvaluations(undefined, "reviewer", candidate);
+      clearSessionRunState();
       setAdminToken(candidate);
       setTokenInput("");
       setAccessMode("reviewer");
@@ -196,9 +216,12 @@ export default function HomePage() {
   };
 
   const handleClearToken = () => {
+    clearSessionRunState();
     setAdminToken("");
     setTokenInput("");
     setAccessMode("demo");
+    setHistory([]);
+    setEvaluations([]);
     setSelectedTestId("");
     setAuthIsError(false);
     setAuthStatusMsg("Token cleared. Switched back to PUBLIC DEMO — UNVERIFIED DATA.");

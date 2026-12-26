@@ -11,7 +11,6 @@ import hashlib
 import json
 import os
 import random
-import re
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -21,32 +20,18 @@ from typing import Any, Dict, List, Optional
 from dotenv import load_dotenv
 
 from drift_eval import compute_metrics_and_diff, inspect_wav_metadata
-from sarvam_adapter import get_default_speaker, sanitize_error_message
+from sarvam_adapter import get_default_speaker, redact_text, sanitize_error_message
 
 load_dotenv()
 
 TTS_TEST_TEXT = "Your PNR 482910 is confirmed for Rs 1450 at 6 PM."
+LLM_DIFF_FIXTURE = "Your PNR 482900 is confirmed for Rs 1450 at 6."
 TRANSLATE_TEST_TEXT = "Your order 4829 is confirmed for Rs 500."
 VALID_CHECKS = ("tts_v4", "tts_v3", "tts_preview", "stt", "translate", "llm", "telephone")
-
-_BEARER_RE = re.compile(r"(Bearer\s+)\S+", re.IGNORECASE)
-_SUBKEY_RE = re.compile(r"(api[-_]?subscription[-_]?key[\"']?\s*[:=]\s*)\S+", re.IGNORECASE)
-_SK_RE = re.compile(r"\bsk[-_][A-Za-z0-9]{12,}\b")
 
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def redact_text(msg: str) -> str:
-    cleaned = _BEARER_RE.sub(r"\1[REDACTED]", msg)
-    cleaned = _SUBKEY_RE.sub(r"\1[REDACTED]", cleaned)
-    cleaned = _SK_RE.sub("[REDACTED]", cleaned)
-    for env_name in ("SARVAM_API_KEY", "ADMIN_API_TOKEN"):
-        val = os.getenv(env_name, "").strip()
-        if val and val in cleaned:
-            cleaned = cleaned.replace(val, "[REDACTED]")
-    return cleaned[:260]
 
 
 def _make_record(
@@ -229,13 +214,18 @@ def run_validation(
     saved_v4_audio: Optional[str] = None
     last_stt_transcript: Optional[str] = None
 
-    def _run_tts_check(check_id: str, model_id: str, tier: str) -> Optional[str]:
+    def _run_tts_check(
+        check_id: str,
+        model_id: str,
+        tier: str,
+        input_text: str = TTS_TEST_TEXT,
+    ) -> Optional[str]:
         speaker = get_default_speaker(model_id, "en-IN")
         res, attempt, lat, status, exc = _call_with_budget(
             budget=budget,
             max_retries=safe_retries,
             fn=lambda: client.text_to_speech.convert(
-                text=TTS_TEST_TEXT,
+                text=input_text,
                 language_code="en-IN",
                 model=model_id,
                 speaker=speaker,
@@ -256,9 +246,9 @@ def run_validation(
                     attempt=attempt,
                     http_status=status,
                     latency_ms=lat,
-                    input_chars=len(TTS_TEST_TEXT),
+                    input_chars=len(input_text),
                     error_type=type(exc).__name__,
-                    error_message=sanitize_error_message(exc),
+                    error_message=redact_text(str(exc)),
                 )
             )
             return None
@@ -277,7 +267,7 @@ def run_validation(
                 http_status=200,
                 latency_ms=lat,
                 request_id=getattr(res, "request_id", None),
-                input_chars=len(TTS_TEST_TEXT),
+                input_chars=len(input_text),
                 audio_meta=meta,
             )
         )
@@ -287,7 +277,12 @@ def run_validation(
         import base64
 
         meta = inspect_wav_metadata(b64_audio)
-        if (meta.get("duration_seconds") or 0) > 30.0 or (meta.get("byte_size") or 0) > 2 * 1024 * 1024:
+        if (
+            meta.get("format") != "wav"
+            or meta.get("duration_seconds") is None
+            or meta["duration_seconds"] > 30.0
+            or (meta.get("byte_size") or 0) > 2 * 1024 * 1024
+        ):
             report["records"].append(
                 _make_record(
                     check_id=check_id,
@@ -297,7 +292,7 @@ def run_validation(
                     verification_status="BLOCKED",
                     outcome="blocked",
                     audio_meta=meta,
-                    error_message="Audio exceeds 30s or 2 MB sync REST cap.",
+                    error_message="Audio must be a valid WAV with known duration <= 30s and size <= 2 MB.",
                 )
             )
             return None
@@ -416,6 +411,8 @@ def run_validation(
                 numerals_format="international",
             ),
         )
+        translated_text = (getattr(res, "translated_text", "") or "") if res else ""
+        has_valid_output = bool(not exc and translated_text.strip())
         report["records"].append(
             _make_record(
                 check_id="translate",
@@ -424,25 +421,38 @@ def run_validation(
                 model_tier="production",
                 verification_status=(
                     "VERIFIED LIVE"
-                    if not exc
-                    else ("BLOCKED" if str(exc) == "budget_exhausted" else "NOT TESTED")
+                    if has_valid_output
+                    else ("BLOCKED" if exc and str(exc) == "budget_exhausted" else "NOT TESTED")
                 ),
                 outcome=(
                     "ok"
-                    if not exc
-                    else ("skipped_budget" if str(exc) == "budget_exhausted" else "error")
+                    if has_valid_output
+                    else (
+                        "skipped_budget"
+                        if exc and str(exc) == "budget_exhausted"
+                        else "error"
+                    )
                 ),
                 attempt=attempt,
                 http_status=status,
                 latency_ms=lat,
                 request_id=getattr(res, "request_id", None) if res else None,
                 input_chars=len(TRANSLATE_TEST_TEXT),
-                error_type=type(exc).__name__ if exc else None,
-                error_message=sanitize_error_message(exc) if exc else None,
+                error_type=(
+                    type(exc).__name__
+                    if exc
+                    else ("EmptyOutputError" if not has_valid_output else None)
+                ),
+                error_message=(
+                    redact_text(str(exc))
+                    if exc
+                    else ("Mayura Translate returned an empty translation." if not has_valid_output else None)
+                ),
             )
         )
     if "llm" in checks:
-        heard_sample = last_stt_transcript or TTS_TEST_TEXT
+        # Standalone llm uses a controlled diff fixture (never compares TTS_TEST_TEXT to itself)
+        heard_sample = last_stt_transcript or LLM_DIFF_FIXTURE
         prompt = (
             f"Original: {TTS_TEST_TEXT}\nRound 1: {heard_sample}\n"
             "In 2 brief bullets, state if any number or AM/PM time marker changed."
@@ -458,6 +468,10 @@ def run_validation(
                 reasoning_effort=None,
             ),
         )
+        choices = (getattr(res, "choices", None) or []) if res else []
+        first_msg = getattr(choices[0], "message", None) if choices else None
+        llm_text = (getattr(first_msg, "content", "") or "") if first_msg else ""
+        has_valid_llm = bool(not exc and llm_text.strip())
         report["records"].append(
             _make_record(
                 check_id="llm",
@@ -466,50 +480,98 @@ def run_validation(
                 model_tier="production",
                 verification_status=(
                     "VERIFIED LIVE"
-                    if not exc
-                    else ("BLOCKED" if str(exc) == "budget_exhausted" else "NOT TESTED")
+                    if has_valid_llm
+                    else ("BLOCKED" if exc and str(exc) == "budget_exhausted" else "NOT TESTED")
                 ),
                 outcome=(
                     "ok"
-                    if not exc
-                    else ("skipped_budget" if str(exc) == "budget_exhausted" else "error")
+                    if has_valid_llm
+                    else (
+                        "skipped_budget"
+                        if exc and str(exc) == "budget_exhausted"
+                        else "error"
+                    )
                 ),
                 attempt=attempt,
                 http_status=status,
                 latency_ms=lat,
                 request_id=getattr(res, "request_id", None) if res else None,
                 input_chars=len(prompt),
-                error_type=type(exc).__name__ if exc else None,
-                error_message=sanitize_error_message(exc) if exc else None,
+                error_type=(
+                    type(exc).__name__
+                    if exc
+                    else ("EmptyOutputError" if not has_valid_llm else None)
+                ),
+                error_message=(
+                    redact_text(str(exc))
+                    if exc
+                    else ("Sarvam 105B returned an empty completion." if not has_valid_llm else None)
+                ),
             )
         )
     if "telephone" in checks:
         current = TTS_TEST_TEXT
-        round_metrics = []
-        stopped = None
+        round_metrics: List[Dict[str, Any]] = []
+        stopped: Optional[str] = None
         for r in range(1, safe_rounds + 1):
-            b64 = _run_tts_check(f"telephone_r{r}_tts", "bulbul:v4-flash", "production")
+            b64 = _run_tts_check(
+                f"telephone_r{r}_tts",
+                "bulbul:v4-flash",
+                "production",
+                input_text=current,
+            )
             if not b64:
-                stopped = "tts_failed_or_budget"
+                last_rec = report["records"][-1] if report["records"] else {}
+                stopped = (
+                    "budget_exhausted"
+                    if last_rec.get("outcome") == "skipped_budget"
+                    else "tts_failed"
+                )
                 break
             heard = _run_stt_check(f"telephone_r{r}_stt", b64)
             if heard is None:
-                stopped = "stt_failed_or_budget"
+                last_rec = report["records"][-1] if report["records"] else {}
+                stopped = (
+                    "budget_exhausted"
+                    if last_rec.get("outcome") == "skipped_budget"
+                    else "stt_failed"
+                )
                 break
             if not heard.strip():
                 stopped = "empty_transcript"
                 break
+            # Compute WER/CER strictly against the original reference text for every round
             m = compute_metrics_and_diff(TTS_TEST_TEXT, heard, [])
-            round_metrics.append({"round": r, "wer": m["wer"], "cer": m["cer"], "heard_sha256_8": hashlib.sha256(heard.encode("utf-8")).hexdigest()[:8]})
+            round_metrics.append(
+                {
+                    "round": r,
+                    "input_chars": len(current),
+                    "input_sha256_8": hashlib.sha256(current.encode("utf-8")).hexdigest()[:8],
+                    "heard_chars": len(heard),
+                    "heard_sha256_8": hashlib.sha256(heard.encode("utf-8")).hexdigest()[:8],
+                    "wer_vs_original": m["wer"],
+                    "cer_vs_original": m["cer"],
+                    "critical_or_high_count": m["critical_or_high_count"],
+                    "harmless_candidate_count": m["harmless_candidate_count"],
+                }
+            )
             current = heard
-        if round_metrics:
-            report["telephone_summary"] = {
-                "rounds_completed": len(round_metrics),
-                "wer_r1": round_metrics[0]["wer"],
-                "wer_rn": round_metrics[-1]["wer"],
-                "wer_drift_r1_to_rn": round(round_metrics[-1]["wer"] - round_metrics[0]["wer"], 3),
-                "stopped_early_reason": stopped,
-            }
+
+        report["telephone_summary"] = {
+            "metric_basis": "original_reference",
+            "original_reference_sha256_8": hashlib.sha256(TTS_TEST_TEXT.encode("utf-8")).hexdigest()[:8],
+            "rounds_requested": safe_rounds,
+            "rounds_completed": len(round_metrics),
+            "rounds": round_metrics,
+            "wer_r1": round_metrics[0]["wer_vs_original"] if round_metrics else None,
+            "wer_rn": round_metrics[-1]["wer_vs_original"] if round_metrics else None,
+            "wer_drift_r1_to_rn": (
+                round(round_metrics[-1]["wer_vs_original"] - round_metrics[0]["wer_vs_original"], 3)
+                if round_metrics
+                else None
+            ),
+            "stopped_early_reason": stopped,
+        }
 
     report["calls_used"] = budget["used"]
     return report
