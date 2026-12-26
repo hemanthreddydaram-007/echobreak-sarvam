@@ -23,7 +23,7 @@ EchoBreak is a transparent, reproducible speech-model stress-testing and beta-ev
 
 ## 4. Core Architecture
 - **Frontend (`web/`):** Next.js `16.5.3` App Router + React `19.3.1` + Tailwind `4`, 7-tab workspace (`Dashboard`, `Run a Test`, `Model Comparison`, `Multilingual Suite`, `Drift & Audio Analysis`, `History/Eval/Reports`, `System/API Status`). — `VERIFIED` (typecheck + production build pass)
-- **Backend (`backend/`):** FastAPI `0.3.0` (`main.py`, `sarvam_adapter.py`, `drift_eval.py`, `history_store.py`, `cache_store.py`). — `VERIFIED` (31/31 mocked unit & integration tests)
+- **Backend (`backend/`):** FastAPI `0.3.0` (`main.py`, `sarvam_adapter.py`, `drift_eval.py`, `history_store.py`, `cache_store.py`). — `VERIFIED` (35/35 mocked unit & integration tests)
 - **CI (`.github/workflows/ci.yml`):** Least-privilege `permissions: contents: read`, `concurrency` cancellation, `timeout-minutes: 10`, running backend `unittest` and frontend `tsc --noEmit` + `next build`. — `VERIFIED` (run `51902937627` on `73d78a2`; re-verify after final push)
 
 ## 5. Sarvam AI Integrations
@@ -59,7 +59,7 @@ EchoBreak is a transparent, reproducible speech-model stress-testing and beta-ev
 - **Frontend token safety:** In-memory React state only (never `localStorage`, URLs, query params, logs, or exports). — `VERIFIED` (code inspection + grep scan)
 
 ## 10. Testing Methodology & Evidence
-- **Mocked backend suite:** `backend\.venv\Scripts\python.exe -m unittest discover -s backend\tests -v` → **`31 / 31 PASSED`**. — `VERIFIED`
+- **Mocked backend suite:** `backend\.venv\Scripts\python.exe -m unittest discover -s backend\tests -v` → **`35 / 35 PASSED`**. — `VERIFIED`
 - **Frontend typecheck & build:** `npx tsc --noEmit` (0 errors) + `next build` (exit `0`). — `VERIFIED`
 - **Frontend unit/E2E tests:** `NOT IMPLEMENTED`.
 - **Live Sarvam production API (local):** `BLOCKED` (`SARVAM_API_KEY` not configured locally).
@@ -77,5 +77,12 @@ EchoBreak is a transparent, reproducible speech-model stress-testing and beta-ev
 5. Render free-tier disk is ephemeral across restarts/redeploys.
 6. Live Render/Vercel deployments remain on `v0.2.0` until `feature/echobreak-v0.3-beta-testing` is merged and deployed.
 
-## 13. Final Verdict Justification
-**`DEMO READY`** — EchoBreak v0.3.0 has hardened security, physically isolated demo/reviewer storage, Bearer-only auth, honest reviewer-identity flags, thread-safe rate limiting & cache locking, 31/31 passing mocked backend tests, clean Next.js production build, and passing GitHub Actions CI. It is **not** marked `SUBMISSION READY` because official Early Preview testing (`PREVIEW_TTS_MODEL`), local live Sarvam API testing across all 11 locales (`SARVAM_API_KEY`), populated human baselines, and `v0.3.0` deployment remain incomplete/blocked.
+## 13. Phase 2 Evidence & Protocol Documents
+- [Live Sarvam API Results](LIVE_SARVAM_API_RESULTS.md) — exact credential status (`SARVAM_API_KEY` absent → **`BLOCKED`**), bounded harness usage (`backend/live_validate.py`).
+- [Eleven-Locale Matrix](ELEVEN_LOCALE_MATRIX.md) — 11-locale / 19-preset inventory with speaker-catalog asymmetry risks.
+- [Early Preview Status](EARLY_PREVIEW_STATUS.md) — `PREVIEW_TTS_MODEL` confirmed blank (`BLOCKED`), exact onboarding steps once issued.
+- [Human Baseline Protocol](HUMAN_BASELINE_PROTOCOL.md) — consent, recording specs, speaker metadata, and 1–5 scoring rubric.
+- [Human Evaluation Template](HUMAN_EVALUATION_TEMPLATE.md) — empty `NOT_COLLECTED` schema (zero fabricated recordings/ratings).
+
+## 14. Final Verdict Justification
+**`DEMO READY`** — EchoBreak v0.3.0 has hardened security, physically isolated demo/reviewer storage, Bearer-only auth, honest reviewer-identity flags, thread-safe rate limiting & cache locking, a bounded `live_validate.py` harness, Phase 2 evidence/protocol docs, 35/35 passing mocked backend tests, clean Next.js production build, and passing GitHub Actions CI. It is **not** marked `SUBMISSION READY` because official Early Preview testing (`PREVIEW_TTS_MODEL`), local live Sarvam API testing across all 11 locales (`SARVAM_API_KEY`), genuine human baseline recordings (`backend/baselines.json` is `[]`), and `v0.3.0` deployment remain blocked/incomplete.
