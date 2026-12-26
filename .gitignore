@@ -11,6 +11,7 @@ venv/
 __pycache__/
 *.pyc
 backend/cache/
+backend/data/*.json
 
 # Node / Next.js
 web/node_modules/

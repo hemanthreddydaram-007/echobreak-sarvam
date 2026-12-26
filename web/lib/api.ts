@@ -9,17 +9,85 @@ export interface TestCase {
   pace: number;
   enable_preprocessing: boolean;
   text: string;
+  tested_in_history?: boolean;
+}
+
+export interface CoverageItem {
+  language: string;
+  label: string;
+  preset_count: number;
+  recorded_runs: number;
+  status: "TESTED" | "NOT TESTED";
 }
 
 export interface ModelOption {
   id: string;
   label: string;
+  tier?: string;
+  status?: string;
+  version_label?: string;
+  description?: string;
 }
 
 export interface CasesResponse {
   cases: TestCase[];
   models: ModelOption[];
   speakers: Record<string, string[]>;
+  coverage?: CoverageItem[];
+}
+
+export interface ProductStatus {
+  name: string;
+  models: string[];
+  tier: string;
+  status: string;
+  notes?: string;
+}
+
+export interface SystemStatusResponse {
+  status: string;
+  version: string;
+  api_key_configured: boolean;
+  default_tts_model: string;
+  preview_tts_configured: boolean;
+  preview_tts_status: string;
+  preview_tts_note: string;
+  timeout_seconds: number;
+  allowed_origins: string[];
+  rate_limit: {
+    max_requests: number;
+    window_seconds: number;
+    trusted_proxy_count?: number;
+  };
+  access_control?: {
+    admin_auth_configured: boolean;
+    demo_mode: boolean;
+    delete_requires_admin: boolean;
+    cache_prune_requires_admin?: boolean;
+    reviewer_identity_verified?: boolean;
+    eval_trust_note: string;
+    demo_isolation_note?: string;
+  };
+  cache?: {
+    entry_count: number;
+    total_bytes: number;
+    ttl_seconds: number;
+    max_entries: number;
+    stores_base64_audio: boolean;
+    retention_note: string;
+  };
+  supported_languages: string[];
+  models: ModelOption[];
+  products: ProductStatus[];
+}
+
+export interface AudioMetadata {
+  format: string;
+  byte_size: number;
+  duration_seconds: number | null;
+  sample_rate_hz?: number | null;
+  channels?: number | null;
+  sample_width_bytes?: number | null;
 }
 
 export interface DriftError {
@@ -27,14 +95,22 @@ export interface DriftError {
   expected: string;
   heard: string;
   at_seconds: number | null;
+  category?: string;
+  category_label?: string;
+  severity?: "critical" | "high" | "warning" | "info";
+  is_harmless_candidate?: boolean;
+  explanation?: string;
 }
 
 export interface RoundResult {
   round: number;
   input: string;
   heard: string;
-  audio: string;
+  audio?: string;
+  has_audio?: boolean;
+  audio_metadata?: AudioMetadata;
   model: string;
+  model_tier?: string;
   speaker: string;
   tts_request_id: string | null;
   stt_request_id: string | null;
@@ -43,12 +119,172 @@ export interface RoundResult {
   wer: number;
   cer: number;
   errors: DriftError[];
+  error_summary?: Record<string, number>;
+  harmless_candidate_count?: number;
+  critical_or_high_count?: number;
 }
 
 export interface TelephoneResponse {
+  test_id: string;
+  timestamp: string;
+  run_type: string;
   original: string;
+  language: string;
+  model: string;
+  model_tier?: string;
+  speaker: string;
+  pace: number;
+  enable_preprocessing: boolean;
   rounds: RoundResult[];
   cached: boolean;
+  warnings?: string[];
+}
+
+export interface ModelSummary {
+  avg_wer: number;
+  avg_cer: number;
+  avg_tts_latency_ms: number;
+  avg_stt_latency_ms: number;
+  wer_drift_r1_to_rn: number;
+  critical_or_high_errors: number;
+  harmless_candidate_diffs: number;
+}
+
+export interface CompareResponse {
+  test_id: string;
+  timestamp: string;
+  run_type: string;
+  original: string;
+  language: string;
+  pace: number;
+  enable_preprocessing: boolean;
+  rounds_count: number;
+  baseline: {
+    model: string;
+    model_tier: string;
+    speaker: string;
+    summary: ModelSummary;
+    rounds: RoundResult[];
+    cached: boolean;
+  };
+  candidate: {
+    model: string;
+    model_tier: string;
+    speaker: string;
+    summary: ModelSummary;
+    rounds: RoundResult[];
+    cached: boolean;
+  };
+  deltas: {
+    wer_delta_candidate_minus_baseline: number;
+    cer_delta_candidate_minus_baseline: number;
+    tts_latency_delta_ms: number;
+    drift_delta: number;
+  };
+  warnings?: string[];
+}
+
+export interface BugFinding {
+  type: string;
+  expected: string;
+  heard: string;
+  category?: string;
+  category_label?: string;
+  severity?: string;
+  is_harmless_candidate?: boolean;
+  explanation?: string;
+  count: number;
+  total_runs: number;
+  consistency: string;
+  voice_suspect: boolean;
+  at_seconds: number | null;
+}
+
+export interface BugRun {
+  run: number;
+  heard: string;
+  audio?: string;
+  audio_metadata?: AudioMetadata;
+  latency_ms: number;
+  stt_latency_ms: number;
+  tts_request_id: string | null;
+  stt_request_id?: string | null;
+  wer: number;
+  cer: number;
+  errors: DriftError[];
+}
+
+export interface BugCheckResponse {
+  test_id: string;
+  timestamp: string;
+  run_type: string;
+  original: string;
+  model: string;
+  model_tier?: string;
+  speaker: string;
+  language: string;
+  pace: number;
+  enable_preprocessing: boolean;
+  voice_suspect: boolean;
+  bugs: BugFinding[];
+  report: string;
+  runs: BugRun[];
+  cached: boolean;
+  warnings?: string[];
+}
+
+export interface HistoryItem {
+  test_id: string;
+  timestamp: string;
+  run_type: string;
+  original: string;
+  language: string;
+  model: string;
+  model_tier?: string;
+  speaker?: string;
+  pace?: number;
+  enable_preprocessing?: boolean;
+  rounds?: RoundResult[];
+  runs?: BugRun[];
+  voice_suspect?: boolean;
+  deltas?: CompareResponse["deltas"];
+  warnings?: string[];
+}
+
+export interface HumanEvaluation {
+  evaluation_id: string;
+  created_at: string;
+  storage_scope?: "demo" | "reviewer";
+  source: string;
+  auth_mode?: string;
+  access_authenticated?: boolean;
+  reviewer_identity_verified?: boolean;
+  reviewer_verified?: boolean;
+  test_id: string;
+  round_or_run: number | null;
+  error_ref: string | null;
+  verdict: "confirmed_real" | "harmless" | "false_positive" | "needs_review";
+  pronunciation_rating: number | null;
+  intelligibility_rating: number | null;
+  reviewer: string;
+  comment: string;
+}
+
+export interface TranslateResponse {
+  translated_text: string;
+  source_language_code: string;
+  target_language_code: string;
+  model: string;
+  mode: string;
+  output_script: string | null;
+  latency_ms: number;
+  request_id: string | null;
+  cached: boolean;
+}
+
+async function parseError(res: Response, fallback: string): Promise<string> {
+  const err = await res.json().catch(() => ({}));
+  return typeof err.detail === "string" ? err.detail : `${fallback} (${res.status})`;
 }
 
 export async function fetchCases(retries = 4): Promise<CasesResponse> {
@@ -65,28 +301,89 @@ export async function fetchCases(retries = 4): Promise<CasesResponse> {
       await new Promise((resolve) => setTimeout(resolve, 2500 * (attempt + 1)));
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error("Backend is waking up; please refresh in a moment.");
+  throw lastErr instanceof Error
+    ? lastErr
+    : new Error("Backend is waking up; please refresh in a moment.");
 }
 
-export async function runTelephone(payload: {
-  text: string;
-  language: string;
-  model: string;
-  speaker: string;
-  pace: number;
-  enable_preprocessing: boolean;
-  rounds: number;
-  use_cache: boolean;
-}): Promise<TelephoneResponse> {
+export async function fetchSystemStatus(): Promise<SystemStatusResponse> {
+  const res = await fetch(`${API_URL}/api/status`, { cache: "no-store" });
+  if (!res.ok) throw new Error(await parseError(res, "Status check failed"));
+  return res.json();
+}
+
+export function getAuthHeaders(token?: string): Record<string, string> {
+  const clean = (token || "").trim();
+  return clean ? { Authorization: `Bearer ${clean}` } : {};
+}
+
+export async function runTelephone(
+  payload: {
+    text: string;
+    language: string;
+    model: string;
+    speaker: string;
+    pace: number;
+    enable_preprocessing: boolean;
+    rounds: number;
+    use_cache: boolean;
+    case_id?: string;
+  },
+  adminToken?: string
+): Promise<TelephoneResponse> {
   const res = await fetch(`${API_URL}/api/telephone`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders(adminToken) },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Telephone loop failed (${res.status})`);
-  }
+  if (!res.ok) throw new Error(await parseError(res, "Telephone loop failed"));
+  return res.json();
+}
+
+export async function runCompare(
+  payload: {
+    text: string;
+    language: string;
+    baseline_model: string;
+    candidate_model: string;
+    baseline_speaker?: string;
+    candidate_speaker?: string;
+    pace: number;
+    enable_preprocessing: boolean;
+    rounds: number;
+    use_cache: boolean;
+  },
+  adminToken?: string
+): Promise<CompareResponse> {
+  const res = await fetch(`${API_URL}/api/compare`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders(adminToken) },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Model comparison failed"));
+  return res.json();
+}
+
+export async function runBugCheck(
+  payload: {
+    text: string;
+    language: string;
+    model: string;
+    speaker: string;
+    pace: number;
+    enable_preprocessing: boolean;
+    runs: number;
+    use_cache: boolean;
+    case_id?: string;
+  },
+  adminToken?: string
+): Promise<BugCheckResponse> {
+  const res = await fetch(`${API_URL}/api/bug`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...getAuthHeaders(adminToken) },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Bug verification failed"));
   return res.json();
 }
 
@@ -100,23 +397,8 @@ export async function runAnalyze(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ original, heard, use_cache }),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Analyze failed (${res.status})`);
-  }
+  if (!res.ok) throw new Error(await parseError(res, "Analyze failed"));
   return res.json();
-}
-
-export interface TranslateResponse {
-  translated_text: string;
-  source_language_code: string;
-  target_language_code: string;
-  model: string;
-  mode: string;
-  output_script: string | null;
-  latency_ms: number;
-  request_id: string | null;
-  cached: boolean;
 }
 
 export async function runTranslate(payload: {
@@ -138,9 +420,113 @@ export async function runTranslate(payload: {
       ...payload,
     }),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Translate failed (${res.status})`);
-  }
+  if (!res.ok) throw new Error(await parseError(res, "Translate failed"));
   return res.json();
+}
+
+export async function fetchHistory(
+  limit = 50,
+  mode: "demo" | "reviewer" = "demo",
+  adminToken?: string
+): Promise<HistoryItem[]> {
+  const path = mode === "reviewer" ? "/api/history" : "/api/demo/history";
+  const res = await fetch(`${API_URL}${path}?limit=${limit}`, {
+    cache: "no-store",
+    headers: mode === "reviewer" ? getAuthHeaders(adminToken) : {},
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Failed to load history"));
+  const data = await res.json();
+  return data.items || [];
+}
+
+export async function deleteHistoryItem(testId: string, adminToken: string): Promise<void> {
+  const res = await fetch(`${API_URL}/api/history/${encodeURIComponent(testId)}`, {
+    method: "DELETE",
+    headers: getAuthHeaders(adminToken),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Failed to delete run"));
+}
+
+export async function fetchEvaluations(
+  testId?: string,
+  mode: "demo" | "reviewer" = "demo",
+  adminToken?: string
+): Promise<HumanEvaluation[]> {
+  const basePath = mode === "reviewer" ? "/api/evaluations" : "/api/demo/evaluations";
+  const qs = testId ? `?test_id=${encodeURIComponent(testId)}` : "";
+  const res = await fetch(`${API_URL}${basePath}${qs}`, {
+    cache: "no-store",
+    headers: mode === "reviewer" ? getAuthHeaders(adminToken) : {},
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Failed to load evaluations"));
+  const data = await res.json();
+  return data.evaluations || [];
+}
+
+export async function submitEvaluation(
+  payload: {
+    test_id: string;
+    round_or_run?: number | null;
+    error_ref?: string | null;
+    verdict: HumanEvaluation["verdict"];
+    pronunciation_rating?: number | null;
+    intelligibility_rating?: number | null;
+    reviewer: string;
+    comment: string;
+  },
+  mode: "demo" | "reviewer" = "demo",
+  adminToken?: string
+): Promise<HumanEvaluation> {
+  const path = mode === "reviewer" ? "/api/evaluations" : "/api/demo/evaluations";
+  const res = await fetch(`${API_URL}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(mode === "reviewer" ? getAuthHeaders(adminToken) : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Failed to save evaluation"));
+  return res.json();
+}
+
+export async function pruneCache(adminToken: string): Promise<{
+  removed_expired: number;
+  removed_overflow: number;
+  remaining: number;
+}> {
+  const res = await fetch(`${API_URL}/api/cache/prune`, {
+    method: "POST",
+    headers: getAuthHeaders(adminToken),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Cache prune failed"));
+  return res.json();
+}
+
+export async function downloadExport(
+  testId: string,
+  format: "json" | "csv" | "markdown",
+  mode: "demo" | "reviewer" = "demo",
+  adminToken?: string
+): Promise<void> {
+  const basePath =
+    mode === "reviewer"
+      ? `/api/export/${encodeURIComponent(testId)}`
+      : `/api/demo/export/${encodeURIComponent(testId)}`;
+  const res = await fetch(`${API_URL}${basePath}?format=${format}`, {
+    method: "GET",
+    headers: mode === "reviewer" ? getAuthHeaders(adminToken) : {},
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Export download failed"));
+  const blob = await res.blob();
+  const ext = format === "markdown" ? "md" : format;
+  const filename = `echobreak-${mode}-${testId.slice(0, 8)}.${ext}`;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }

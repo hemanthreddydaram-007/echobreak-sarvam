@@ -2,7 +2,17 @@
 
 import type { RoundResult } from "@/lib/api";
 
-export function DriftChart({ rounds }: { rounds: RoundResult[] }) {
+export function DriftChart({
+  rounds,
+  baselineRounds,
+  candidateLabel = "WER",
+  baselineLabel = "Baseline WER",
+}: {
+  rounds: RoundResult[];
+  baselineRounds?: RoundResult[];
+  candidateLabel?: string;
+  baselineLabel?: string;
+}) {
   if (!rounds.length) {
     return (
       <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-slate-700 text-xs text-slate-400">
@@ -17,18 +27,26 @@ export function DriftChart({ rounds }: { rounds: RoundResult[] }) {
   const padR = 16;
   const padT = 16;
   const padB = 28;
-  const maxVal = Math.max(0.6, ...rounds.flatMap((r) => [r.wer, r.cer]));
+  const allVals = [
+    ...rounds.flatMap((r) => [r.wer, r.cer]),
+    ...(baselineRounds ? baselineRounds.map((r) => r.wer) : []),
+  ];
+  const maxVal = Math.max(0.6, ...allVals);
+  const count = Math.max(rounds.length, baselineRounds?.length || 0);
 
   const xFor = (i: number) =>
-    rounds.length === 1
+    count <= 1
       ? (padL + width - padR) / 2
-      : padL + (i / (rounds.length - 1)) * (width - padL - padR);
+      : padL + (i / (count - 1)) * (width - padL - padR);
 
   const yFor = (v: number) =>
     padT + (1 - Math.min(v, maxVal) / maxVal) * (height - padT - padB);
 
   const werPoints = rounds.map((r, i) => `${xFor(i)},${yFor(r.wer)}`).join(" ");
   const cerPoints = rounds.map((r, i) => `${xFor(i)},${yFor(r.cer)}`).join(" ");
+  const basePoints = baselineRounds
+    ? baselineRounds.map((r, i) => `${xFor(i)},${yFor(r.wer)}`).join(" ")
+    : "";
 
   return (
     <div>
@@ -63,6 +81,15 @@ export function DriftChart({ rounds }: { rounds: RoundResult[] }) {
           );
         })}
 
+        {basePoints && (
+          <polyline
+            fill="none"
+            stroke="#a78bfa"
+            strokeWidth="2"
+            strokeDasharray="6 3"
+            points={basePoints}
+          />
+        )}
         <polyline fill="none" stroke="#f97316" strokeWidth="2.5" points={werPoints} />
         <polyline
           fill="none"
@@ -71,6 +98,10 @@ export function DriftChart({ rounds }: { rounds: RoundResult[] }) {
           strokeDasharray="4 3"
           points={cerPoints}
         />
+
+        {baselineRounds?.map((r, i) => (
+          <circle key={`b-${r.round}`} cx={xFor(i)} cy={yFor(r.wer)} r="3.5" fill="#a78bfa" />
+        ))}
 
         {rounds.map((r, i) => (
           <g key={r.round}>
@@ -87,15 +118,21 @@ export function DriftChart({ rounds }: { rounds: RoundResult[] }) {
           </g>
         ))}
       </svg>
-      <div className="mt-2 flex gap-4 text-xs text-slate-300">
+      <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-300">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-orange-500" />
-          WER
+          {candidateLabel}
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-sky-400" />
           CER
         </span>
+        {baselineRounds && baselineRounds.length > 0 && (
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full bg-violet-400" />
+            {baselineLabel}
+          </span>
+        )}
       </div>
     </div>
   );
