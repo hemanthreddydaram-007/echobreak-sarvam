@@ -13,6 +13,16 @@ services:
         sync: false
       - key: SARVAM_API_KEY
         sync: false
+      - key: ADMIN_API_TOKEN
+        sync: false
+      - key: DEMO_MODE
+        value: "true"
+      - key: TRUSTED_PROXY_COUNT
+        value: "1"
+      - key: CACHE_TTL_SECONDS
+        value: "86400"
+      - key: CACHE_MAX_ENTRIES
+        value: "100"
       - key: ALLOWED_ORIGINS
         value: https://echobreak-sarvam.vercel.app
       - key: SARVAM_TIMEOUT_SECONDS

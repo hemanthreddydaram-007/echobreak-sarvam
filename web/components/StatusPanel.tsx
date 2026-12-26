@@ -124,6 +124,34 @@ export function StatusPanel({
               {status.allowed_origins.join(", ")}
             </div>
           </div>
+
+          {status.access_control && (
+            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
+              <div className="mb-1 font-medium text-white">Access Control &amp; Evaluation Trust</div>
+              <div>
+                Admin auth:{" "}
+                <strong className={status.access_control.admin_auth_configured ? "text-emerald-300" : "text-amber-300"}>
+                  {status.access_control.admin_auth_configured ? "Configured" : "Not configured"}
+                </strong>{" "}
+                &middot; Demo mode: <strong>{status.access_control.demo_mode ? "ON" : "OFF"}</strong>{" "}
+                &middot; Trusted proxy hops:{" "}
+                <strong>{status.rate_limit.trusted_proxy_count ?? 0}</strong>
+              </div>
+              <div className="mt-1 text-slate-400">{status.access_control.eval_trust_note}</div>
+            </div>
+          )}
+
+          {status.cache && (
+            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
+              <div className="mb-1 font-medium text-white">Audio Cache Retention</div>
+              <div>
+                Entries: <strong>{status.cache.entry_count}</strong> / {status.cache.max_entries}{" "}
+                &middot; TTL: <strong>{status.cache.ttl_seconds}s</strong> &middot; Size:{" "}
+                <strong>{(status.cache.total_bytes / 1024).toFixed(1)} KB</strong>
+              </div>
+              <div className="mt-1 text-slate-400">{status.cache.retention_note}</div>
+            </div>
+          )}
         </>
       )}
     </div>

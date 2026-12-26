@@ -54,7 +54,25 @@ export interface SystemStatusResponse {
   preview_tts_note: string;
   timeout_seconds: number;
   allowed_origins: string[];
-  rate_limit: { max_requests: number; window_seconds: number };
+  rate_limit: {
+    max_requests: number;
+    window_seconds: number;
+    trusted_proxy_count?: number;
+  };
+  access_control?: {
+    admin_auth_configured: boolean;
+    demo_mode: boolean;
+    delete_requires_admin: boolean;
+    eval_trust_note: string;
+  };
+  cache?: {
+    entry_count: number;
+    total_bytes: number;
+    ttl_seconds: number;
+    max_entries: number;
+    stores_base64_audio: boolean;
+    retention_note: string;
+  };
   supported_languages: string[];
   models: ModelOption[];
   products: ProductStatus[];
@@ -234,6 +252,8 @@ export interface HumanEvaluation {
   evaluation_id: string;
   created_at: string;
   source: string;
+  auth_mode?: string;
+  reviewer_verified?: boolean;
   test_id: string;
   round_or_run: number | null;
   error_ref: string | null;
@@ -384,39 +404,59 @@ export async function runTranslate(payload: {
   return res.json();
 }
 
-export async function fetchHistory(limit = 50): Promise<HistoryItem[]> {
-  const res = await fetch(`${API_URL}/api/history?limit=${limit}`, { cache: "no-store" });
+export function getAdminHeaders(token?: string): Record<string, string> {
+  const clean = (token || "").trim();
+  return clean ? { "X-EchoBreak-Token": clean } : {};
+}
+
+export async function fetchHistory(limit = 50, adminToken?: string): Promise<HistoryItem[]> {
+  const res = await fetch(`${API_URL}/api/history?limit=${limit}`, {
+    cache: "no-store",
+    headers: getAdminHeaders(adminToken),
+  });
   if (!res.ok) throw new Error(await parseError(res, "Failed to load history"));
   const data = await res.json();
   return data.items || [];
 }
 
-export async function deleteHistoryItem(testId: string): Promise<void> {
-  const res = await fetch(`${API_URL}/api/history/${testId}`, { method: "DELETE" });
+export async function deleteHistoryItem(testId: string, adminToken?: string): Promise<void> {
+  const res = await fetch(`${API_URL}/api/history/${testId}`, {
+    method: "DELETE",
+    headers: getAdminHeaders(adminToken),
+  });
   if (!res.ok) throw new Error(await parseError(res, "Failed to delete run"));
 }
 
-export async function fetchEvaluations(testId?: string): Promise<HumanEvaluation[]> {
+export async function fetchEvaluations(
+  testId?: string,
+  adminToken?: string
+): Promise<HumanEvaluation[]> {
   const qs = testId ? `?test_id=${encodeURIComponent(testId)}` : "";
-  const res = await fetch(`${API_URL}/api/evaluations${qs}`, { cache: "no-store" });
+  const res = await fetch(`${API_URL}/api/evaluations${qs}`, {
+    cache: "no-store",
+    headers: getAdminHeaders(adminToken),
+  });
   if (!res.ok) throw new Error(await parseError(res, "Failed to load evaluations"));
   const data = await res.json();
   return data.evaluations || [];
 }
 
-export async function submitEvaluation(payload: {
-  test_id: string;
-  round_or_run?: number | null;
-  error_ref?: string | null;
-  verdict: HumanEvaluation["verdict"];
-  pronunciation_rating?: number | null;
-  intelligibility_rating?: number | null;
-  reviewer: string;
-  comment: string;
-}): Promise<HumanEvaluation> {
+export async function submitEvaluation(
+  payload: {
+    test_id: string;
+    round_or_run?: number | null;
+    error_ref?: string | null;
+    verdict: HumanEvaluation["verdict"];
+    pronunciation_rating?: number | null;
+    intelligibility_rating?: number | null;
+    reviewer: string;
+    comment: string;
+  },
+  adminToken?: string
+): Promise<HumanEvaluation> {
   const res = await fetch(`${API_URL}/api/evaluations`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAdminHeaders(adminToken) },
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(await parseError(res, "Failed to save evaluation"));

@@ -12,6 +12,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 from drift_eval import categorize_error, compute_metrics_and_diff, inspect_wav_metadata, normalize_for_metrics
+import cache_store
 import history_store
 import main as api_main
 
@@ -176,7 +177,7 @@ class ApiIntegrationTests(unittest.TestCase):
             self.assertEqual(h.status_code, 200)
             self.assertEqual(len(h.json()["items"]), 1)
 
-            # Human evaluation (separate from automated)
+            # Human evaluation (separate from automated) — in demo mode must be marked unverified
             ev = self.client.post(
                 "/api/evaluations",
                 json={
@@ -190,7 +191,9 @@ class ApiIntegrationTests(unittest.TestCase):
                 },
             )
             self.assertEqual(ev.status_code, 200)
-            self.assertEqual(ev.json()["source"], "human_reviewer")
+            self.assertEqual(ev.json()["source"], "demo_unverified_reviewer")
+            self.assertFalse(ev.json()["reviewer_verified"])
+            self.assertEqual(ev.json()["auth_mode"], "unverified_demo_session")
 
             # Exports
             ej = self.client.get(f"/api/export/{test_id}?format=json")
@@ -248,6 +251,159 @@ class ApiIntegrationTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200)
             d = r.json()["deltas"]
             self.assertEqual(d["tts_latency_delta_ms"], -90.0)
+
+
+class AccessControlTests(unittest.TestCase):
+    def setUp(self):
+        from fastapi.testclient import TestClient
+
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.orig_hist = history_store.HISTORY_FILE
+        self.orig_eval = history_store.EVALUATIONS_FILE
+        history_store.HISTORY_FILE = Path(self.tmp_dir.name) / "history.json"
+        history_store.EVALUATIONS_FILE = Path(self.tmp_dir.name) / "evaluations.json"
+        self.saved = history_store.save_test_run(
+            {
+                "test_id": "unit-protected-id-1",
+                "timestamp": "2026-12-26T00:00:00+00:00",
+                "run_type": "telephone",
+                "original": "Test sentence",
+                "language": "en-IN",
+                "model": "bulbul:v4-flash",
+                "rounds": [],
+            }
+        )
+        self.client = TestClient(api_main.app)
+
+    def tearDown(self):
+        history_store.HISTORY_FILE = self.orig_hist
+        history_store.EVALUATIONS_FILE = self.orig_eval
+        self.tmp_dir.cleanup()
+
+    def test_protected_endpoints_reject_missing_or_wrong_token(self):
+        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "top-secret-admin-tok", "DEMO_MODE": "false"}):
+            self.assertEqual(self.client.get("/api/history").status_code, 401)
+            self.assertEqual(self.client.get("/api/history/unit-protected-id-1").status_code, 401)
+            self.assertEqual(self.client.delete("/api/history/unit-protected-id-1").status_code, 401)
+            self.assertEqual(self.client.get("/api/evaluations").status_code, 401)
+            self.assertEqual(self.client.get("/api/export/unit-protected-id-1?format=json").status_code, 401)
+            self.assertEqual(self.client.post("/api/cache/prune").status_code, 401)
+            self.assertEqual(
+                self.client.post(
+                    "/api/evaluations",
+                    json={"test_id": "unit-protected-id-1", "verdict": "confirmed_real"},
+                    headers={"Authorization": "Bearer wrong-token"},
+                ).status_code,
+                401,
+            )
+            # Status endpoint must never leak the token
+            status = self.client.get("/api/status")
+            self.assertEqual(status.status_code, 200)
+            self.assertNotIn("top-secret-admin-tok", status.text)
+            self.assertTrue(status.json()["access_control"]["admin_auth_configured"])
+
+    def test_valid_admin_token_grants_verified_eval_and_delete(self):
+        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "top-secret-admin-tok"}):
+            headers = {"Authorization": "Bearer top-secret-admin-tok"}
+            self.assertEqual(self.client.get("/api/history", headers=headers).status_code, 200)
+            ev = self.client.post(
+                "/api/evaluations",
+                json={"test_id": "unit-protected-id-1", "verdict": "confirmed_real", "reviewer": "lead"},
+                headers={"X-EchoBreak-Token": "top-secret-admin-tok"},
+            )
+            self.assertEqual(ev.status_code, 200)
+            self.assertTrue(ev.json()["reviewer_verified"])
+            self.assertEqual(ev.json()["source"], "human_reviewer_verified")
+            self.assertEqual(
+                self.client.delete("/api/history/unit-protected-id-1", headers=headers).status_code,
+                200,
+            )
+
+    def test_fail_closed_when_demo_mode_false_and_no_token(self):
+        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "", "DEMO_MODE": "false"}):
+            self.assertEqual(self.client.get("/api/history").status_code, 403)
+            self.assertEqual(self.client.get("/api/evaluations").status_code, 403)
+            self.assertEqual(self.client.get("/api/export/unit-protected-id-1").status_code, 403)
+            self.assertEqual(self.client.delete("/api/history/unit-protected-id-1").status_code, 403)
+
+    def test_demo_mode_disables_delete_and_flags_header(self):
+        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "", "DEMO_MODE": "true"}):
+            r = self.client.get("/api/history")
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.headers.get("x-echobreak-demo-mode"), "true")
+            self.assertEqual(self.client.delete("/api/history/unit-protected-id-1").status_code, 403)
+
+
+class ProxyAndRateLimitTests(unittest.TestCase):
+    def _make_req(self, client_host: str, xff: str = ""):
+        from types import SimpleNamespace
+
+        headers = {"x-forwarded-for": xff} if xff else {}
+        return SimpleNamespace(client=SimpleNamespace(host=client_host), headers=headers)
+
+    def test_ignores_xff_when_trusted_proxy_count_zero(self):
+        with patch.dict(os.environ, {"TRUSTED_PROXY_COUNT": "0"}):
+            req = self._make_req("203.0.113.10", "1.2.3.4, 5.6.7.8")
+            self.assertEqual(api_main._client_ip(req), "203.0.113.10")
+
+    def test_rightmost_hop_defeats_spoofed_prepended_xff(self):
+        with patch.dict(os.environ, {"TRUSTED_PROXY_COUNT": "1"}):
+            req = self._make_req("10.0.0.1", "9.9.9.9, 198.51.100.42")
+            self.assertEqual(api_main._client_ip(req), "198.51.100.42")
+
+    def test_malformed_xff_falls_back_to_client_host(self):
+        with patch.dict(os.environ, {"TRUSTED_PROXY_COUNT": "1"}):
+            req = self._make_req("10.0.0.1", "not-an-ip-address")
+            self.assertEqual(api_main._client_ip(req), "10.0.0.1")
+
+    def test_spoofed_xff_cannot_bypass_rate_limit(self):
+        from fastapi import HTTPException
+
+        orig_limiter = api_main.rate_limiter
+        api_main.rate_limiter = cache_store.SlidingWindowRateLimiter(max_requests=2, window_seconds=60)
+        try:
+            with patch.dict(os.environ, {"TRUSTED_PROXY_COUNT": "0"}):
+                api_main.enforce_rate_limit(self._make_req("203.0.113.5", "1.1.1.1"))
+                api_main.enforce_rate_limit(self._make_req("203.0.113.5", "2.2.2.2"))
+                with self.assertRaises(HTTPException) as ctx:
+                    api_main.enforce_rate_limit(self._make_req("203.0.113.5", "3.3.3.3"))
+                self.assertEqual(ctx.exception.status_code, 429)
+        finally:
+            api_main.rate_limiter = orig_limiter
+
+
+class CacheRetentionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.orig_cache_dir = cache_store.CACHE_DIR
+        cache_store.CACHE_DIR = Path(self.tmp_dir.name)
+
+    def tearDown(self):
+        cache_store.CACHE_DIR = self.orig_cache_dir
+        self.tmp_dir.cleanup()
+
+    def test_expired_cache_entry_is_removed_and_returns_none(self):
+        import time
+
+        key = "expired_key"
+        cache_store.set_cached(key, {"audio": "AAAA"})
+        p = cache_store.CACHE_DIR / f"{key}.json"
+        old = time.time() - 120
+        os.utime(p, (old, old))
+        self.assertIsNone(cache_store.get_cached(key, ttl_seconds=60))
+        self.assertFalse(p.exists())
+
+    def test_prune_cache_enforces_max_entries(self):
+        import time
+
+        for i in range(5):
+            p = cache_store.CACHE_DIR / f"k{i}.json"
+            p.write_text('{"ok": true}', encoding="utf-8")
+            t = time.time() - (10 - i)
+            os.utime(p, (t, t))
+        res = cache_store.prune_cache(ttl_seconds=3600, max_entries=2)
+        self.assertEqual(res["removed_overflow"], 3)
+        self.assertEqual(res["remaining"], 2)
 
 
 if __name__ == "__main__":

@@ -1,3 +1,5 @@
+import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -6,12 +8,19 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field, field_validator
 
-from cache_store import SlidingWindowRateLimiter, get_cached, make_cache_key, set_cached
+from cache_store import (
+    SlidingWindowRateLimiter,
+    get_cache_stats,
+    get_cached,
+    make_cache_key,
+    prune_cache,
+    set_cached,
+)
 from drift_eval import compute_metrics_and_diff, inspect_wav_metadata
 from history_store import (
     delete_test_run,
@@ -57,6 +66,93 @@ ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm"}
 
 RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_MAX_REQUESTS", "25"))
 RATE_LIMIT_WINDOW = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
+TRUSTED_PROXY_COUNT = int(os.getenv("TRUSTED_PROXY_COUNT", "0"))
+DEMO_MODE = os.getenv("DEMO_MODE", "true").strip().lower() in ("1", "true", "yes")
+
+
+def _get_admin_token() -> str:
+    return os.getenv("ADMIN_API_TOKEN", "").strip()
+
+
+def _is_demo_mode() -> bool:
+    raw = os.getenv("DEMO_MODE", "true").strip().lower()
+    return raw in ("1", "true", "yes")
+
+
+def _get_trusted_proxy_count() -> int:
+    try:
+        return max(0, int(os.getenv("TRUSTED_PROXY_COUNT", "0")))
+    except ValueError:
+        return 0
+
+
+def _extract_provided_token(request: Request) -> str:
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return request.headers.get("x-echobreak-token", "").strip()
+
+
+def _has_valid_admin_token(request: Request) -> bool:
+    configured = _get_admin_token()
+    if not configured:
+        return False
+    provided = _extract_provided_token(request)
+    if not provided:
+        return False
+    return hmac.compare_digest(provided, configured)
+
+
+def require_read_access(request: Request, response: Response) -> Dict[str, Any]:
+    """Protect history/evaluations/exports reads. Allows isolated demo mode only if explicitly enabled."""
+    if _get_admin_token():
+        if not _has_valid_admin_token(request):
+            raise HTTPException(
+                status_code=401,
+                detail="Authentication required. Provide a valid Authorization: Bearer token or X-EchoBreak-Token.",
+            )
+        return {"auth_mode": "admin_token", "reviewer_verified": True}
+    if _is_demo_mode():
+        response.headers["X-EchoBreak-Demo-Mode"] = "true"
+        return {"auth_mode": "unverified_demo_session", "reviewer_verified": False}
+    raise HTTPException(
+        status_code=403,
+        detail="Access denied. Set ADMIN_API_TOKEN or explicitly enable DEMO_MODE=true.",
+    )
+
+
+def require_write_eval_access(request: Request, response: Response) -> Dict[str, Any]:
+    """Protect human evaluation writes. Marks demo submissions explicitly unverified."""
+    if _get_admin_token():
+        if not _has_valid_admin_token(request):
+            raise HTTPException(
+                status_code=401,
+                detail="Authentication required to submit verified human evaluations.",
+            )
+        return {"auth_mode": "admin_token", "reviewer_verified": True}
+    if _is_demo_mode():
+        response.headers["X-EchoBreak-Demo-Mode"] = "true"
+        return {"auth_mode": "unverified_demo_session", "reviewer_verified": False}
+    raise HTTPException(
+        status_code=403,
+        detail="Access denied. Set ADMIN_API_TOKEN or explicitly enable DEMO_MODE=true.",
+    )
+
+
+def require_admin_access(request: Request) -> Dict[str, Any]:
+    """Strictly require ADMIN_API_TOKEN for destructive actions (delete/prune)."""
+    configured = _get_admin_token()
+    if not configured:
+        raise HTTPException(
+            status_code=403,
+            detail="Destructive action disabled unless ADMIN_API_TOKEN is configured.",
+        )
+    if not _has_valid_admin_token(request):
+        raise HTTPException(
+            status_code=401,
+            detail="Valid ADMIN_API_TOKEN required for this action.",
+        )
+    return {"auth_mode": "admin_token", "reviewer_verified": True}
 
 DEFAULT_ALLOWED_ORIGINS = [
     "http://localhost:3000",
@@ -83,7 +179,7 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=ALLOW_CREDENTIALS,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_headers=["Content-Type", "Authorization", "X-EchoBreak-Token"],
 )
 
 
@@ -198,13 +294,31 @@ class HumanEvaluationRequest(BaseModel):
     comment: str = Field("", max_length=1000)
 
 
+def _is_valid_ip(candidate: str) -> bool:
+    try:
+        ipaddress.ip_address(candidate)
+        return True
+    except ValueError:
+        return False
+
+
 def _client_ip(request: Request) -> str:
+    """Resolve client IP without trusting arbitrary spoofed X-Forwarded-For headers."""
+    fallback = request.client.host if request.client else "unknown"
+    trusted_hops = _get_trusted_proxy_count()
+    if trusted_hops <= 0:
+        return fallback
+
     forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        first_ip = forwarded.split(",")[0].strip()
-        if first_ip:
-            return first_ip
-    return request.client.host if request.client else "unknown"
+    if not forwarded:
+        return fallback
+
+    # Parse from right to left so attacker-prepended IPs cannot spoof the client address.
+    hops = [part.strip() for part in forwarded.split(",") if part.strip()]
+    if len(hops) < trusted_hops:
+        return fallback
+    candidate = hops[-trusted_hops]
+    return candidate if _is_valid_ip(candidate) else fallback
 
 
 def enforce_rate_limit(request: Request) -> None:
@@ -363,9 +477,31 @@ def system_status():
         "status": "ok",
         "version": app.version,
         "allowed_origins": ALLOWED_ORIGINS,
-        "rate_limit": {"max_requests": RATE_LIMIT_MAX, "window_seconds": RATE_LIMIT_WINDOW},
+        "rate_limit": {
+            "max_requests": RATE_LIMIT_MAX,
+            "window_seconds": RATE_LIMIT_WINDOW,
+            "trusted_proxy_count": _get_trusted_proxy_count(),
+        },
+        "access_control": {
+            "admin_auth_configured": bool(_get_admin_token()),
+            "demo_mode": _is_demo_mode(),
+            "delete_requires_admin": True,
+            "eval_trust_note": (
+                "Evaluations require ADMIN_API_TOKEN and are marked reviewer_verified=true."
+                if _get_admin_token()
+                else "Demo mode: evaluations are marked unverified_demo_session (reviewer_verified=false); DELETE is disabled."
+                if _is_demo_mode()
+                else "Fail-closed: protected endpoints return HTTP 403 until ADMIN_API_TOKEN is set."
+            ),
+        },
+        "cache": get_cache_stats(),
         **get_system_status(),
     }
+
+
+@app.post("/api/cache/prune")
+def prune_disk_cache(auth: Dict[str, Any] = Depends(require_admin_access)):
+    return {"status": "ok", "auth_mode": auth["auth_mode"], **prune_cache()}
 
 
 @app.get("/api/cases")
@@ -874,42 +1010,68 @@ def translate_text(req: TranslateRequest, request: Request):
 
 
 @app.get("/api/history")
-def get_history(limit: int = Query(50, ge=1, le=200), run_type: Optional[str] = None):
-    return {"items": list_test_runs(limit=limit, run_type=run_type)}
+def get_history(
+    limit: int = Query(50, ge=1, le=200),
+    run_type: Optional[str] = None,
+    auth: Dict[str, Any] = Depends(require_read_access),
+):
+    return {"items": list_test_runs(limit=limit, run_type=run_type), "auth_mode": auth["auth_mode"]}
 
 
 @app.get("/api/history/{test_id}")
-def get_history_item(test_id: str):
+def get_history_item(
+    test_id: str,
+    auth: Dict[str, Any] = Depends(require_read_access),
+):
     item = get_test_run(test_id)
     if not item:
         raise HTTPException(status_code=404, detail=f"Test run '{test_id}' not found.")
     evals = list_evaluations(test_id=test_id)
-    return {"item": item, "human_evaluations": evals}
+    return {"item": item, "human_evaluations": evals, "auth_mode": auth["auth_mode"]}
 
 
 @app.delete("/api/history/{test_id}")
-def delete_history_item(test_id: str):
+def delete_history_item(
+    test_id: str,
+    auth: Dict[str, Any] = Depends(require_admin_access),
+):
     deleted = delete_test_run(test_id)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Test run '{test_id}' not found.")
-    return {"deleted": True, "test_id": test_id}
+    return {"deleted": True, "test_id": test_id, "auth_mode": auth["auth_mode"]}
 
 
 @app.get("/api/evaluations")
-def get_evaluations(test_id: Optional[str] = None):
-    return {"evaluations": list_evaluations(test_id=test_id)}
+def get_evaluations(
+    test_id: Optional[str] = None,
+    auth: Dict[str, Any] = Depends(require_read_access),
+):
+    return {"evaluations": list_evaluations(test_id=test_id), "auth_mode": auth["auth_mode"]}
 
 
 @app.post("/api/evaluations")
-def create_evaluation(req: HumanEvaluationRequest):
+def create_evaluation(
+    req: HumanEvaluationRequest,
+    auth: Dict[str, Any] = Depends(require_write_eval_access),
+):
     if not get_test_run(req.test_id):
         raise HTTPException(status_code=404, detail=f"Referenced test_id '{req.test_id}' not found in history.")
-    entry = save_evaluation(req.model_dump())
+    payload = req.model_dump()
+    payload["auth_mode"] = auth["auth_mode"]
+    payload["reviewer_verified"] = auth["reviewer_verified"]
+    payload["source"] = (
+        "human_reviewer_verified" if auth["reviewer_verified"] else "demo_unverified_reviewer"
+    )
+    entry = save_evaluation(payload)
     return entry
 
 
 @app.get("/api/export/{test_id}")
-def export_test_run(test_id: str, format: Literal["json", "csv", "markdown"] = "json"):
+def export_test_run(
+    test_id: str,
+    format: Literal["json", "csv", "markdown"] = "json",
+    auth: Dict[str, Any] = Depends(require_read_access),
+):
     run = get_test_run(test_id)
     if not run:
         raise HTTPException(status_code=404, detail=f"Test run '{test_id}' not found.")
@@ -918,11 +1080,12 @@ def export_test_run(test_id: str, format: Literal["json", "csv", "markdown"] = "
     if format == "json":
         return {
             "exported_at": utc_now_iso(),
+            "auth_mode": auth["auth_mode"],
             "test_run": run,
             "human_evaluations": evals,
             "limitations": [
                 "Automated WER/CER may be inflated by harmless transliteration or currency word expansion.",
-                "Human evaluations are stored separately from automated findings.",
+                "Human evaluations are stored separately from automated findings; check reviewer_verified flag.",
                 "Beta/preview model testing is BLOCKED unless PREVIEW_TTS_MODEL is explicitly configured.",
             ],
         }

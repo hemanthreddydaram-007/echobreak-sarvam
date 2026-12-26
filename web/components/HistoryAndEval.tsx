@@ -354,9 +354,20 @@ export function HistoryAndEval({
                   className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="rounded bg-violet-500/15 px-2 py-0.5 font-medium text-violet-300">
-                      {ev.verdict}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded bg-violet-500/15 px-2 py-0.5 font-medium text-violet-300">
+                        {ev.verdict}
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                          ev.reviewer_verified
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-amber-500/15 text-amber-300"
+                        }`}
+                      >
+                        {ev.reviewer_verified ? "verified" : "unverified demo"}
+                      </span>
+                    </div>
                     <span className="font-mono text-[10px] text-slate-500">
                       test {ev.test_id.slice(0, 8)} &middot; {ev.reviewer}
                     </span>
