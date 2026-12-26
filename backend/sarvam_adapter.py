@@ -10,7 +10,8 @@ from typing import Any, Dict, List, Optional
 from dotenv import load_dotenv
 from sarvamai import SarvamAI
 
-load_dotenv()
+if os.getenv("PYTHON_DOTENV_DISABLED") != "1":
+    load_dotenv()
 
 logger = logging.getLogger("echobreak.adapter")
 

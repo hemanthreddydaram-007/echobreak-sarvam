@@ -333,8 +333,90 @@ class LiveValidateTests(unittest.TestCase):
                 checks=["tts_v4", "stt"], confirm_live=True, max_calls=4, max_retries=0
             )
         stt_rec = next(r for r in report["records"] if r["check_id"] == "stt")
+        tts_rec = next(r for r in report["records"] if r["check_id"] == "tts_v4")
+        self.assertEqual(tts_rec["verification_status"], "NOT TESTED")
+        self.assertEqual(tts_rec["error_type"], "InvalidAudioError")
         self.assertEqual(stt_rec["verification_status"], "BLOCKED")
         self.assertEqual(stt_rec["outcome"], "blocked")
+
+    def test_stt_rejects_empty_transcript_not_verified_live(self):
+        wav_b64 = _make_wav_b64()
+        fake = _FakeSarvamAI(
+            lambda **kw: SimpleNamespace(audios=[wav_b64], request_id="tts_ok"),
+            lambda **kw: SimpleNamespace(transcript="   ", request_id="stt_empty"),
+        )
+        with (
+            patch.dict(os.environ, {"SARVAM_API_KEY": "fake-key"}),
+            patch("sarvamai.SarvamAI", return_value=fake),
+        ):
+            report = live_validate.run_validation(
+                checks=["tts_v4", "stt"], confirm_live=True, max_calls=4, max_retries=0
+            )
+        stt_rec = next(r for r in report["records"] if r["check_id"] == "stt")
+        self.assertEqual(stt_rec["verification_status"], "NOT TESTED")
+        self.assertEqual(stt_rec["outcome"], "error")
+        self.assertEqual(stt_rec["error_type"], "EmptyOutputError")
+
+    def test_locale_batches_d1_to_d4_dry_run_counts_and_fallbacks(self):
+        expected = {
+            "D1": (10, 793, 793, 20),
+            "D2": (4, 310, 310, 8),
+            "D3": (3, 226, 227, 6),
+            "D4": (2, 116, 116, 4),
+        }
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "fake-key"}):
+            for batch, (count, raw_c, nfc_c, worst) in expected.items():
+                report = live_validate.run_locale_batch(
+                    batch=batch, confirm_live=False, max_retries=0
+                )
+                self.assertEqual(report["mode"], "dry_run")
+                self.assertEqual(report["calls_used"], 0)
+                self.assertEqual(report["fixture_count"], count)
+                self.assertEqual(report["total_raw_chars"], raw_c)
+                self.assertEqual(report["total_nfc_chars"], nfc_c)
+                self.assertEqual(report["worst_case_calls"], worst)
+                for fx in report["fixtures"]:
+                    if fx["language"] in ("en-IN", "hi-IN"):
+                        self.assertFalse(fx["speaker_is_fallback"])
+                    else:
+                        self.assertTrue(fx["speaker_is_fallback"])
+                        self.assertTrue(fx["speaker_fallback_note"])
+
+    def test_locale_batch_stops_on_budget_exhaustion_and_empty_transcript(self):
+        wav_b64 = _make_wav_b64()
+        calls = {"tts": 0, "stt": 0}
+
+        def fake_tts(**kw):
+            calls["tts"] += 1
+            return SimpleNamespace(audios=[wav_b64], request_id=f"bt_{calls['tts']}")
+
+        def fake_stt(**kw):
+            calls["stt"] += 1
+            return SimpleNamespace(transcript="ok text", request_id=f"bs_{calls['stt']}")
+
+        with (
+            patch.dict(os.environ, {"SARVAM_API_KEY": "fake-key"}),
+            patch("sarvamai.SarvamAI", return_value=_FakeSarvamAI(fake_tts, fake_stt)),
+        ):
+            r_budget = live_validate.run_locale_batch(
+                batch="D4", confirm_live=True, max_calls=3, max_retries=0
+            )
+        self.assertEqual(r_budget["calls_used"], 3)
+        self.assertEqual(r_budget["completed_fixtures"], 1)
+        self.assertEqual(r_budget["stopped_early_reason"], "budget_exhausted")
+
+        def empty_stt(**kw):
+            return SimpleNamespace(transcript="  ", request_id="bs_empty")
+
+        with (
+            patch.dict(os.environ, {"SARVAM_API_KEY": "fake-key"}),
+            patch("sarvamai.SarvamAI", return_value=_FakeSarvamAI(fake_tts, empty_stt)),
+        ):
+            r_empty = live_validate.run_locale_batch(
+                batch="D4", confirm_live=True, max_calls=4, max_retries=0
+            )
+        self.assertEqual(r_empty["completed_fixtures"], 0)
+        self.assertEqual(r_empty["stopped_early_reason"], "empty_transcript")
 
 
 if __name__ == "__main__":

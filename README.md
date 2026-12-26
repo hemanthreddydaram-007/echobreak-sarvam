@@ -4,7 +4,7 @@
 
 Built for the **Sarvam End Hackathon — Special Track (Beta Testing)**.
 
-> **Current branch status (`feature/echobreak-v0.3-beta-testing`):** EchoBreak `v0.3.0` offline engineering is complete (**59/59** mocked backend tests passing, clean-room `requirements.lock` verified, frontend build verified earlier). **Live production deployments on Render and Vercel currently still serve `main` (`v0.2.0`).** See [Validation Status](#16-validation-status-and-truthful-evidence) before relying on any live claim.
+> **Current branch status (`feature/echobreak-v0.3-beta-testing`, committed HEAD `6cc52d3` + uncommitted remediation changes):** EchoBreak `v0.3.0` offline engineering is verified (**62/62** mocked backend tests passing, Linux hash-pinned `backend/requirements.linux.lock` prepared, D1–D4 batch dry-runs verified, frontend build passing). **Live production deployments on Render and Vercel remain untouched (`v0.2.0`).** See [Validation Status](#16-validation-status-and-truthful-evidence) before relying on any live claim.
 
 ---
 

@@ -6,6 +6,7 @@ Navigation guide for all architecture, engineering, audit, validation, and hando
 
 ## Core Architecture & Readiness
 
+- [ECHOBREAK_V030_BLOCKER_REMEDIATION_REPORT.md](ECHOBREAK_V030_BLOCKER_REMEDIATION_REPORT.md) — Latest blocker remediation report (TTS/STT validation fixes, D1–D4 batch CLI, Linux hash-pinned lockfile, preview blueprint, 62/62 offline tests).
 - [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md) — Complete system design, Sarvam integrations, telephone loop, auth/isolation, caching, redaction, and 5 verified Mermaid diagrams.
 - [REPOSITORY_ARCHITECTURE.md](REPOSITORY_ARCHITECTURE.md) — Actual repository tree, module responsibility/callers/deps/tests table, env variable names, and commands.
 - [BACKEND_FINAL_READINESS.md](BACKEND_FINAL_READINESS.md) — Final offline release preparation, 22-endpoint audit, `requirements.lock` verification, 59/59 test results, and open blockers.

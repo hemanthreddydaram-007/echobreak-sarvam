@@ -1,0 +1,32 @@
+# Isolated Team Preview Blueprint — DOES NOT modify production render.yaml (echobreak-sarvam)
+# Create this manually as a SEPARATE Render Web Service on branch feature/echobreak-v0.3-beta-testing.
+services:
+  - type: web
+    name: echobreak-sarvam-v030-preview
+    env: python
+    branch: feature/echobreak-v0.3-beta-testing
+    rootDir: backend
+    buildCommand: pip install --require-hashes -r requirements.linux.lock
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: DEFAULT_TTS_MODEL
+        value: bulbul:v4-flash
+      - key: PREVIEW_TTS_MODEL
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: ADMIN_API_TOKEN
+        sync: false
+      - key: DEMO_MODE
+        value: "true"
+      - key: TRUSTED_PROXY_COUNT
+        value: "1"
+      - key: CACHE_TTL_SECONDS
+        value: "86400"
+      - key: CACHE_MAX_ENTRIES
+        value: "100"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: SARVAM_TIMEOUT_SECONDS
+        value: "45"
