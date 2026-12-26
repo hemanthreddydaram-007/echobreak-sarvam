@@ -88,9 +88,10 @@ def _get_trusted_proxy_count() -> int:
 
 def _extract_provided_token(request: Request) -> str:
     auth = request.headers.get("authorization", "")
-    if auth.lower().startswith("bearer "):
-        return auth[7:].strip()
-    return request.headers.get("x-echobreak-token", "").strip()
+    parts = auth.strip().split(None, 1)
+    if len(parts) == 2 and parts[0].lower() == "bearer":
+        return parts[1].strip()
+    return ""
 
 
 def _has_valid_admin_token(request: Request) -> bool:
@@ -185,7 +186,7 @@ app.add_middleware(
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=ALLOW_CREDENTIALS,
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-EchoBreak-Token"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 

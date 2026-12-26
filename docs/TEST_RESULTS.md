@@ -5,7 +5,7 @@
 ## 1. Local Automated Verification (2026-12-26)
 
 ### Evidence & Verification Classification (Strict Separation)
-1. **Mocked Unit & Integration Tests:** **24 / 24 PASSED** locally (`backend/tests/test_echobreak.py`, `0.216s`). *Mocks Sarvam SDK inside tests only.*
+1. **Mocked Unit & Integration Tests:** **25 / 25 PASSED** locally (`backend/tests/test_echobreak.py`). *Mocks Sarvam SDK inside tests only.*
 2. **Actual Sarvam Production API Tests (Local):** **BLOCKED** — `SARVAM_API_KEY` not configured locally (`backend/.env` absent). Prior Dec 25 runs are documented in Section 3 below.
 3. **Official Sarvam Early Preview Model Tests:** **BLOCKED** — `PREVIEW_TTS_MODEL` blank until Sarvam emails the official model ID.
 4. **Public Demo Evaluations:** Isolated in `demo_evaluations.json`, flagged `access_authenticated: false`, `reviewer_identity_verified: false`, `reviewer_verified: false`, `source: "public_demo_unverified"`.
@@ -15,8 +15,9 @@
 
 ### Backend Unit & Integration Suite
 - **Command:** `backend\.venv\Scripts\python.exe -m unittest discover -s backend\tests -v`
-- **Result:** **24 / 24 PASSED** in `0.216s`
+- **Result:** **25 / 25 PASSED**
 - **Key Security & Isolation Assertions Verified:**
+  - Protected reviewer endpoints accept **exclusively** `Authorization: Bearer <token>`; legacy `X-EchoBreak-Token` alone or alongside an invalid Bearer token returns `401`; non-Bearer schemes return `401`.
   - Public users cannot read, evaluate, export, or delete reviewer records or prune caches even when `DEMO_MODE=true` (`401`).
   - Demo endpoints (`/api/demo/*`) cannot cross into reviewer storage (`404` / zero leakage).
   - Protected reviewer endpoints fail closed (`403`) when `ADMIN_API_TOKEN` is unset.

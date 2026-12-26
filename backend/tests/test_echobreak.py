@@ -388,6 +388,51 @@ class AccessControlAndIsolationTests(IsolatedStoreMixin, unittest.TestCase):
         with self.assertRaises(PermissionError):
             history_store.delete_test_run("anything", scope="demo")
 
+    def test_legacy_x_echobreak_token_header_rejected(self):
+        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "top-secret-admin-tok", "DEMO_MODE": "true"}):
+            # Legacy header alone must fail with 401
+            self.assertEqual(
+                self.client.get(
+                    "/api/history",
+                    headers={"X-EchoBreak-Token": "top-secret-admin-tok"},
+                ).status_code,
+                401,
+            )
+            self.assertEqual(
+                self.client.get(
+                    "/api/export/rev-secret-run-1?format=json",
+                    headers={"X-EchoBreak-Token": "top-secret-admin-tok"},
+                ).status_code,
+                401,
+            )
+            # Supplying valid legacy header must NOT override an invalid Bearer token
+            self.assertEqual(
+                self.client.get(
+                    "/api/history",
+                    headers={
+                        "Authorization": "Bearer wrong-token",
+                        "X-EchoBreak-Token": "top-secret-admin-tok",
+                    },
+                ).status_code,
+                401,
+            )
+            # Non-Bearer Authorization scheme must also fail with 401
+            self.assertEqual(
+                self.client.get(
+                    "/api/history",
+                    headers={"Authorization": "Basic top-secret-admin-tok"},
+                ).status_code,
+                401,
+            )
+            # Valid Bearer token succeeds and keeps identity unverified
+            ok = self.client.get(
+                "/api/history",
+                headers={"Authorization": "Bearer top-secret-admin-tok"},
+            )
+            self.assertEqual(ok.status_code, 200)
+            self.assertTrue(ok.json()["access_authenticated"])
+            self.assertFalse(ok.json()["reviewer_identity_verified"])
+
 
 class ProxyAndRateLimitTests(unittest.TestCase):
     def _make_req(self, client_host: str, xff: str = ""):
