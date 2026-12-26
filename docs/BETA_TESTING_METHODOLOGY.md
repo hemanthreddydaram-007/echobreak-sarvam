@@ -26,6 +26,8 @@ Single-pass playground checks miss three failure modes common in Indian multilin
 6. **Semantic Back-Translation & LLM Diagnosis:**
    - Optional `mayura:v1` English back-translation checks whether meaning survived.
    - `sarvam-105b` provides concise cause analysis and next-test suggestions constrained to real API controls.
-7. **Human-in-the-Loop Verification (`POST /api/evaluations`):**
-   - Reviewers listen to audio, jump to exact `@ seconds` timestamps, rate pronunciation and intelligibility (1–5), and mark verdicts (`confirmed_real`, `harmless`, `false_positive`, `needs_review`).
-   - Human judgments are stored separately and **never overwrite** automated metrics.
+7. **Human-in-the-Loop Verification (Strictly Isolated Scopes):**
+   - **Public demo evaluations (`/api/demo/evaluations`):** Stored in `demo_evaluations.json` with `access_authenticated: false`, `reviewer_identity_verified: false`, `reviewer_verified: false`, and `source: "public_demo_unverified"`.
+   - **Protected reviewer evaluations (`/api/evaluations`):** Require `ADMIN_API_TOKEN` and are stored separately in `reviewer_evaluations.json` with `access_authenticated: true`, `reviewer_identity_verified: false`, `reviewer_verified: false`, and `source: "authenticated_shared_token"`.
+   - **Identity distinction:** Possession of a shared admin token authenticates access only — it does **not** prove individual reviewer identity.
+   - Human judgments are stored separately from automated metrics and **never overwrite** them.

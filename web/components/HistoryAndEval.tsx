@@ -1,27 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import {
-  getExportUrl,
-  type HistoryItem,
-  type HumanEvaluation,
-} from "@/lib/api";
+import type { HistoryItem, HumanEvaluation } from "@/lib/api";
 
 export function HistoryAndEval({
+  accessMode,
   history,
   evaluations,
   selectedTestId,
   onSelectTestId,
   onDeleteRun,
+  onExport,
   onRefresh,
   onSubmitEval,
   bugReportMarkdown,
 }: {
+  accessMode: "demo" | "reviewer";
   history: HistoryItem[];
   evaluations: HumanEvaluation[];
   selectedTestId: string;
   onSelectTestId: (id: string) => void;
   onDeleteRun: (id: string) => Promise<void>;
+  onExport: (id: string, format: "json" | "csv" | "markdown") => Promise<void>;
   onRefresh: () => void;
   onSubmitEval: (payload: {
     test_id: string;
@@ -159,30 +159,16 @@ export function HistoryAndEval({
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1.5">
-                          <a
-                            href={getExportUrl(item.test_id, "json")}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800"
-                          >
-                            JSON
-                          </a>
-                          <a
-                            href={getExportUrl(item.test_id, "csv")}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800"
-                          >
-                            CSV
-                          </a>
-                          <a
-                            href={getExportUrl(item.test_id, "markdown")}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800"
-                          >
-                            MD
-                          </a>
+                          {(["json", "csv", "markdown"] as const).map((fmt) => (
+                            <button
+                              key={fmt}
+                              type="button"
+                              onClick={() => void onExport(item.test_id, fmt)}
+                              className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800"
+                            >
+                              {fmt === "markdown" ? "MD" : fmt.toUpperCase()}
+                            </button>
+                          ))}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -194,13 +180,15 @@ export function HistoryAndEval({
                           >
                             Evaluate
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => void onDeleteRun(item.test_id)}
-                            className="rounded bg-red-500/15 px-2 py-0.5 text-[10px] text-red-300 hover:bg-red-500/25"
-                          >
-                            Delete
-                          </button>
+                          {accessMode === "reviewer" && (
+                            <button
+                              type="button"
+                              onClick={() => void onDeleteRun(item.test_id)}
+                              className="rounded bg-red-500/15 px-2 py-0.5 text-[10px] text-red-300 hover:bg-red-500/25"
+                            >
+                              Delete
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -360,12 +348,14 @@ export function HistoryAndEval({
                       </span>
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                          ev.reviewer_verified
-                            ? "bg-emerald-500/15 text-emerald-300"
+                          ev.access_authenticated
+                            ? "bg-sky-500/15 text-sky-300"
                             : "bg-amber-500/15 text-amber-300"
                         }`}
                       >
-                        {ev.reviewer_verified ? "verified" : "unverified demo"}
+                        {ev.access_authenticated
+                          ? "token auth · identity unverified"
+                          : "public demo · unverified"}
                       </span>
                     </div>
                     <span className="font-mono text-[10px] text-slate-500">

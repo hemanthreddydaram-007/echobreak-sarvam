@@ -6,12 +6,16 @@ export function StatusPanel({
   status,
   loading,
   error,
+  accessMode,
   onRefresh,
+  onPruneCache,
 }: {
   status: SystemStatusResponse | null;
   loading: boolean;
   error: string | null;
+  accessMode: "demo" | "reviewer";
   onRefresh: () => void;
+  onPruneCache?: () => Promise<void>;
 }) {
   return (
     <div className="space-y-6">
@@ -143,7 +147,18 @@ export function StatusPanel({
 
           {status.cache && (
             <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
-              <div className="mb-1 font-medium text-white">Audio Cache Retention</div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="font-medium text-white">Audio Cache Retention</span>
+                {accessMode === "reviewer" && onPruneCache && (
+                  <button
+                    type="button"
+                    onClick={() => void onPruneCache()}
+                    className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800"
+                  >
+                    Prune Expired Cache
+                  </button>
+                )}
+              </div>
               <div>
                 Entries: <strong>{status.cache.entry_count}</strong> / {status.cache.max_entries}{" "}
                 &middot; TTL: <strong>{status.cache.ttl_seconds}s</strong> &middot; Size:{" "}

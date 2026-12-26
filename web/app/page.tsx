@@ -7,11 +7,12 @@ import { StatusPanel } from "@/components/StatusPanel";
 import { SuiteTable } from "@/components/SuiteTable";
 import {
   deleteHistoryItem,
+  downloadExport,
   fetchCases,
   fetchEvaluations,
   fetchHistory,
   fetchSystemStatus,
-  getExportUrl,
+  pruneCache,
   runAnalyze,
   runBugCheck,
   runCompare,
@@ -80,6 +81,13 @@ export default function HomePage() {
   const [evaluations, setEvaluations] = useState<HumanEvaluation[]>([]);
   const [selectedTestId, setSelectedTestId] = useState<string>("");
 
+  // Access mode: in-memory token only (never localStorage, URL params, or logs)
+  const [accessMode, setAccessMode] = useState<"demo" | "reviewer">("demo");
+  const [adminToken, setAdminToken] = useState<string>("");
+  const [tokenInput, setTokenInput] = useState<string>("");
+  const [authStatusMsg, setAuthStatusMsg] = useState<string | null>(null);
+  const [unlocking, setUnlocking] = useState<boolean>(false);
+
   const [selectedCaseId, setSelectedCaseId] = useState<string>("");
   const [language, setLanguage] = useState<string>("te-IN");
   const [model, setModel] = useState<string>("bulbul:v4-flash");
@@ -122,20 +130,73 @@ export default function HomePage() {
 
   const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
 
-  const refreshHistoryAndEvals = async () => {
+  const refreshHistoryAndEvals = async (
+    modeOverride?: "demo" | "reviewer",
+    tokenOverride?: string
+  ) => {
+    const mode = modeOverride ?? accessMode;
+    const tok = tokenOverride ?? adminToken;
     const [histRes, evalRes] = await Promise.allSettled([
-      fetchHistory(50),
-      fetchEvaluations(),
+      fetchHistory(50, mode, tok),
+      fetchEvaluations(undefined, mode, tok),
     ]);
     if (histRes.status === "fulfilled") {
       setHistory(histRes.value);
       if (!selectedTestId && histRes.value.length > 0) {
         setSelectedTestId(histRes.value[0].test_id);
       }
+    } else if (mode === "reviewer") {
+      setError(
+        histRes.reason instanceof Error
+          ? histRes.reason.message
+          : "Authentication failed."
+      );
+      setHistory([]);
     }
     if (evalRes.status === "fulfilled") {
       setEvaluations(evalRes.value);
     }
+  };
+
+  const handleUnlockReviewer = async () => {
+    const candidate = tokenInput.trim();
+    if (!candidate) {
+      setAuthStatusMsg("Enter ADMIN_API_TOKEN to unlock reviewer mode.");
+      return;
+    }
+    setUnlocking(true);
+    setAuthStatusMsg(null);
+    setError(null);
+    try {
+      const items = await fetchHistory(50, "reviewer", candidate);
+      const evals = await fetchEvaluations(undefined, "reviewer", candidate);
+      setAdminToken(candidate);
+      setTokenInput("");
+      setAccessMode("reviewer");
+      setHistory(items);
+      setEvaluations(evals);
+      setSelectedTestId(items[0]?.test_id || "");
+      setAuthStatusMsg(
+        "Reviewer access unlocked (in-memory only; refreshing clears token). Shared token proves access, not individual identity."
+      );
+    } catch (err) {
+      setAdminToken("");
+      setAccessMode("demo");
+      setAuthStatusMsg(
+        err instanceof Error ? err.message : "Authentication rejected (401/403)."
+      );
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
+  const handleClearToken = () => {
+    setAdminToken("");
+    setTokenInput("");
+    setAccessMode("demo");
+    setSelectedTestId("");
+    setAuthStatusMsg("Token cleared. Switched back to PUBLIC DEMO — UNVERIFIED DATA.");
+    void refreshHistoryAndEvals("demo", "");
   };
 
   const refreshStatus = async () => {
@@ -238,17 +299,20 @@ export default function HomePage() {
     setBackTranslateError(null);
     setLoading(true);
     try {
-      const res = await runTelephone({
-        text,
-        language,
-        model,
-        speaker,
-        pace,
-        enable_preprocessing: enablePreprocessing,
-        rounds: roundsCount,
-        use_cache: useCache,
-        case_id: selectedCaseId || undefined,
-      });
+      const res = await runTelephone(
+        {
+          text,
+          language,
+          model,
+          speaker,
+          pace,
+          enable_preprocessing: enablePreprocessing,
+          rounds: roundsCount,
+          use_cache: useCache,
+          case_id: selectedCaseId || undefined,
+        },
+        accessMode === "reviewer" ? adminToken : undefined
+      );
       setRounds(res.rounds);
       setCachedHit(res.cached);
       setLastTestId(res.test_id || "");
@@ -314,17 +378,20 @@ export default function HomePage() {
     setError(null);
     setVerifyingBug(true);
     try {
-      const res = await runBugCheck({
-        text,
-        language,
-        model,
-        speaker,
-        pace,
-        enable_preprocessing: enablePreprocessing,
-        runs: 3,
-        use_cache: useCache,
-        case_id: selectedCaseId || undefined,
-      });
+      const res = await runBugCheck(
+        {
+          text,
+          language,
+          model,
+          speaker,
+          pace,
+          enable_preprocessing: enablePreprocessing,
+          runs: 3,
+          use_cache: useCache,
+          case_id: selectedCaseId || undefined,
+        },
+        accessMode === "reviewer" ? adminToken : undefined
+      );
       setBugResult(res);
       setLastTestId(res.test_id);
       setSelectedTestId(res.test_id);
@@ -340,16 +407,19 @@ export default function HomePage() {
     setError(null);
     setComparing(true);
     try {
-      const res = await runCompare({
-        text,
-        language,
-        baseline_model: baselineModel,
-        candidate_model: model,
-        pace,
-        enable_preprocessing: enablePreprocessing,
-        rounds: roundsCount,
-        use_cache: useCache,
-      });
+      const res = await runCompare(
+        {
+          text,
+          language,
+          baseline_model: baselineModel,
+          candidate_model: model,
+          pace,
+          enable_preprocessing: enablePreprocessing,
+          rounds: roundsCount,
+          use_cache: useCache,
+        },
+        accessMode === "reviewer" ? adminToken : undefined
+      );
       setCompareResult(res);
       setLastTestId(res.test_id);
       setSelectedTestId(res.test_id);
@@ -362,9 +432,42 @@ export default function HomePage() {
   };
 
   const handleDeleteRun = async (id: string) => {
-    await deleteHistoryItem(id);
-    if (selectedTestId === id) setSelectedTestId("");
-    await refreshHistoryAndEvals();
+    if (accessMode !== "reviewer" || !adminToken) {
+      setError("Deletion requires Protected Reviewer Mode with a valid token.");
+      return;
+    }
+    try {
+      await deleteHistoryItem(id, adminToken);
+      if (selectedTestId === id) setSelectedTestId("");
+      await refreshHistoryAndEvals();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Delete failed.");
+    }
+  };
+
+  const handleExport = async (id: string, format: "json" | "csv" | "markdown") => {
+    setError(null);
+    try {
+      await downloadExport(
+        id,
+        format,
+        accessMode,
+        accessMode === "reviewer" ? adminToken : undefined
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Export failed.");
+    }
+  };
+
+  const handlePruneCache = async () => {
+    if (accessMode !== "reviewer" || !adminToken) return;
+    setError(null);
+    try {
+      await pruneCache(adminToken);
+      await refreshStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Cache prune failed.");
+    }
   };
 
   const handleSubmitEval = async (payload: {
@@ -377,7 +480,11 @@ export default function HomePage() {
     reviewer: string;
     comment: string;
   }) => {
-    await submitEvaluation(payload);
+    await submitEvaluation(
+      payload,
+      accessMode,
+      accessMode === "reviewer" ? adminToken : undefined
+    );
     await refreshHistoryAndEvals();
   };
 
@@ -440,6 +547,61 @@ export default function HomePage() {
             )}
           </div>
         </header>
+
+        {/* Access Mode Banner & In-Memory Reviewer Token Control */}
+        <div
+          className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs ${
+            accessMode === "demo"
+              ? "border-amber-500/40 bg-amber-950/30 text-amber-200"
+              : "border-sky-500/40 bg-sky-950/30 text-sky-200"
+          }`}
+        >
+          <div>
+            <strong>
+              {accessMode === "demo"
+                ? "PUBLIC DEMO — UNVERIFIED DATA"
+                : "PROTECTED REVIEWER MODE (Shared Token · Identity Not Individually Verified)"}
+            </strong>
+            <div className="mt-0.5 text-[11px] opacity-85">
+              {accessMode === "demo"
+                ? "Uses isolated demo storage only. Demo evaluations are unverified and cannot read, export, or delete reviewer records."
+                : "Token is kept in memory only (cleared on page refresh). Never stored in localStorage or URLs."}
+            </div>
+            {authStatusMsg && <div className="mt-1 text-[11px] text-white">{authStatusMsg}</div>}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {accessMode === "demo" ? (
+              <>
+                <input
+                  type="password"
+                  value={tokenInput}
+                  onChange={(e) => setTokenInput(e.target.value)}
+                  placeholder="ADMIN_API_TOKEN"
+                  aria-label="Reviewer admin token"
+                  autoComplete="off"
+                  className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleUnlockReviewer()}
+                  disabled={unlocking}
+                  className="rounded-md bg-sky-500/20 px-2.5 py-1 text-xs font-medium text-sky-200 ring-1 ring-sky-500/40 hover:bg-sky-500/30 disabled:opacity-50"
+                >
+                  {unlocking ? "Checking..." : "Unlock Reviewer Mode"}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={handleClearToken}
+                className="rounded-md border border-slate-600 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800"
+              >
+                Clear Token / Lock
+              </button>
+            )}
+          </div>
+        </div>
 
         {/* Navigation Tabs */}
         <nav
@@ -787,30 +949,16 @@ export default function HomePage() {
                       <span className="font-mono text-slate-500">
                         id: {lastTestId.slice(0, 8)}
                       </span>
-                      <a
-                        href={getExportUrl(lastTestId, "json")}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-300 hover:bg-slate-800"
-                      >
-                        JSON
-                      </a>
-                      <a
-                        href={getExportUrl(lastTestId, "csv")}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-300 hover:bg-slate-800"
-                      >
-                        CSV
-                      </a>
-                      <a
-                        href={getExportUrl(lastTestId, "markdown")}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-300 hover:bg-slate-800"
-                      >
-                        MD
-                      </a>
+                      {(["json", "csv", "markdown"] as const).map((fmt) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => void handleExport(lastTestId, fmt)}
+                          className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-300 hover:bg-slate-800"
+                        >
+                          {fmt === "markdown" ? "MD" : fmt.toUpperCase()}
+                        </button>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1150,11 +1298,13 @@ export default function HomePage() {
         {/* HISTORY, EVAL & REPORTS TAB */}
         {activeTab === "history" && (
           <HistoryAndEval
+            accessMode={accessMode}
             history={history}
             evaluations={evaluations}
             selectedTestId={selectedTestId}
             onSelectTestId={setSelectedTestId}
             onDeleteRun={handleDeleteRun}
+            onExport={handleExport}
             onRefresh={() => void refreshHistoryAndEvals()}
             onSubmitEval={handleSubmitEval}
             bugReportMarkdown={bugResult?.report || ""}
@@ -1167,7 +1317,9 @@ export default function HomePage() {
             status={statusData}
             loading={statusLoading}
             error={statusError}
+            accessMode={accessMode}
             onRefresh={() => void refreshStatus()}
+            onPruneCache={handlePruneCache}
           />
         )}
       </div>

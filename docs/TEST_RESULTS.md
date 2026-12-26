@@ -4,27 +4,28 @@
 
 ## 1. Local Automated Verification (2026-12-26)
 
-### Test Classification (Strict Separation)
-- **Mocked Unit & Integration Tests:** **23 / 23 PASSED** locally (`backend/tests/test_echobreak.py`). *Mocks Sarvam SDK inside tests only; verifies app logic, validation, auth, proxy parsing, cache retention, and exports.*
-- **Real Sarvam API Smoke Tests (Local):** **BLOCKED** — `SARVAM_API_KEY` not configured in local environment (`backend/.env` absent).
-- **Official Beta / Preview Model Tests:** **BLOCKED** — `PREVIEW_TTS_MODEL` intentionally left blank until Sarvam emails the official model ID.
-- **GitHub Actions CI (`.github/workflows/ci.yml`):** **CONFIGURED / PENDING** — not yet reported as passed until an actual workflow run succeeds on GitHub.
+### Evidence & Verification Classification (Strict Separation)
+1. **Mocked Unit & Integration Tests:** **24 / 24 PASSED** locally (`backend/tests/test_echobreak.py`, `0.216s`). *Mocks Sarvam SDK inside tests only.*
+2. **Actual Sarvam Production API Tests (Local):** **BLOCKED** — `SARVAM_API_KEY` not configured locally (`backend/.env` absent). Prior Dec 25 runs are documented in Section 3 below.
+3. **Official Sarvam Early Preview Model Tests:** **BLOCKED** — `PREVIEW_TTS_MODEL` blank until Sarvam emails the official model ID.
+4. **Public Demo Evaluations:** Isolated in `demo_evaluations.json`, flagged `access_authenticated: false`, `reviewer_identity_verified: false`, `reviewer_verified: false`, `source: "public_demo_unverified"`.
+5. **Authenticated Access (Shared Admin Token):** Verified via `Authorization: Bearer` header (`access_authenticated: true`, `source: "authenticated_shared_token"`).
+6. **Individually Verified Reviewer Identity:** **NOT IMPLEMENTED** in v0.3.0 (`reviewer_identity_verified: false`, `reviewer_verified: false`).
+7. **GitHub Actions CI (`.github/workflows/ci.yml`):** Checked after pushing the final commit (see final release report for exact run URL and status).
 
 ### Backend Unit & Integration Suite
 - **Command:** `backend\.venv\Scripts\python.exe -m unittest discover -s backend\tests -v`
-- **Result:** **23 / 23 PASSED** in `0.266s`
-- **Verified Behaviors:**
-  - `normalize_for_metrics` preserves Indic vowel signs/matras.
-  - `categorize_error` classifies `AM`/`PM` deletion as `time_marker_loss` (`critical`), numeric mutations as `number_or_date_change` (`critical`), pronoun flips (`మీ` → `నా`) as `pronoun_change` (`high`), `rs 400` → `₹400` as `currency_format` (`is_harmless_candidate=True`), and `mee` → `మీ` as `script_normalization` (`is_harmless_candidate=True`).
-  - `inspect_wav_metadata` reads real RIFF/WAV headers (sample rate, channels, duration).
-  - `/api/status` reports readiness without leaking `SARVAM_API_KEY` or `ADMIN_API_TOKEN`.
-  - `/api/cases` returns 19 presets and honest 11-locale coverage (`NOT TESTED` until runs exist).
-  - Invalid language codes and unknown/unconfigured model IDs are rejected with HTTP `422`.
-  - Full `/api/telephone` → `/api/history` → `/api/evaluations` → `/api/export/{id}?format=json|csv|markdown` lifecycle passes.
-  - `/api/compare` returns exact WER/CER/latency/drift deltas.
-  - **Access control:** Missing/wrong token rejected with `401` on history, evaluations, exports, deletion, and cache prune; valid `Authorization: Bearer` / `X-EchoBreak-Token` succeeds and marks `reviewer_verified=true`; `DEMO_MODE=false` without token fails closed (`403`); `DEMO_MODE=true` disables `DELETE` (`403`), sets `X-EchoBreak-Demo-Mode: true`, and flags evaluations `reviewer_verified=false` (`unverified_demo_session`).
-  - **Proxy & rate limiting:** `TRUSTED_PROXY_COUNT=0` ignores `X-Forwarded-For`; `TRUSTED_PROXY_COUNT=1` takes the rightmost hop and defeats spoofed prepended IPs; malformed IPs fall back to `request.client.host`; spoofed headers cannot bypass rate limiting (`429`).
-  - **Cache retention:** Expired cache entries are deleted and return `None`; `prune_cache` enforces `max_entries`.
+- **Result:** **24 / 24 PASSED** in `0.216s`
+- **Key Security & Isolation Assertions Verified:**
+  - Public users cannot read, evaluate, export, or delete reviewer records or prune caches even when `DEMO_MODE=true` (`401`).
+  - Demo endpoints (`/api/demo/*`) cannot cross into reviewer storage (`404` / zero leakage).
+  - Protected reviewer endpoints fail closed (`403`) when `ADMIN_API_TOKEN` is unset.
+  - Deletion is always rejected in demo scope (`PermissionError`).
+  - Shared admin token sets `access_authenticated: true` while keeping `reviewer_identity_verified: false` and `reviewer_verified: false`.
+  - Exports use authenticated fetch + Blob downloads in the frontend; tokens never appear in URLs, responses, or exports.
+  - Demo exports are stamped `UNVERIFIED_PUBLIC_DEMO` / `UNVERIFIED PUBLIC DEMO EXPORT`.
+  - `TRUSTED_PROXY_COUNT` defeats spoofed prepended `X-Forwarded-For` headers and malformed IPs.
+  - Cache TTL expiry deletes expired files and `prune_cache` enforces `max_entries`.
 
 *Note: Unit tests mock the Sarvam SDK inside `backend/tests/test_echobreak.py` only; no production code contains mock responses.*
 

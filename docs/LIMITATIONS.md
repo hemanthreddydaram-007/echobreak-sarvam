@@ -25,11 +25,11 @@
 8. **Sarvam 105B Diagnosis Is Advisory:**
    - Automated LLM explanations can make factual or pronoun mistakes; human evaluations are always stored separately.
 
-9. **Access Control & Demo Mode Trade-offs:**
-   - Protected endpoints (`GET /api/history`, `GET /api/history/{id}`, `GET /api/evaluations`, `POST /api/evaluations`, `GET /api/export/{id}`, `DELETE /api/history/{id}`, `POST /api/cache/prune`) require `ADMIN_API_TOKEN` when configured (`401` on missing/wrong token).
-   - If `ADMIN_API_TOKEN` is unset and `DEMO_MODE=true` (isolated demo mode), `DELETE` and `/api/cache/prune` remain disabled (`403`), responses include `X-EchoBreak-Demo-Mode: true`, and human evaluations are flagged `reviewer_verified=false` (`auth_mode="unverified_demo_session"`).
-   - If `ADMIN_API_TOKEN` is unset and `DEMO_MODE=false`, protected endpoints fail closed (`403`).
-   - Full multi-user OAuth/JWT authentication is out of scope for the hackathon prototype; do not store private user data or personal recordings in demo mode.
+9. **Access Control & Reviewer Identity Integrity:**
+   - **Public Demo Mode (`DEMO_MODE=true`):** Uses strictly isolated files (`backend/data/demo_history.json` and `backend/data/demo_evaluations.json`) via `/api/demo/*` endpoints with `X-EchoBreak-Demo-Mode: true`. Public demo users **cannot** read, export, evaluate, or delete protected reviewer records, and cannot prune caches.
+   - **Protected Reviewer Mode (`ADMIN_API_TOKEN` set):** Every protected endpoint (`/api/history`, `/api/history/{id}`, `/api/evaluations`, `/api/export/{id}`, `DELETE /api/history/{id}`, `POST /api/cache/prune`) strictly requires `Authorization: Bearer <token>` (constant-time `hmac.compare_digest`), even when `DEMO_MODE=true`. If `ADMIN_API_TOKEN` is unset, protected reviewer endpoints fail closed (`403`).
+   - **Identity limitation:** A shared `ADMIN_API_TOKEN` proves secret possession only (`access_authenticated: true`); it does **not** verify an individual reviewer's identity (`reviewer_identity_verified: false`, `reviewer_verified: false`). Individual SSO/OAuth/OIDC identity verification is out of scope for v0.3.0.
+   - **Frontend token storage:** Entered in memory only (React state). Page refresh clears the token. Never stored in `localStorage`, URLs, query parameters, logs, or exports. Exports use authenticated `fetch` + `Blob` downloads.
 
 10. **Audio & Test-Data Retention Policy:**
     - `backend/cache/*.json` stores SHA-256 keyed base64 WAV audio to conserve credits; entries expire automatically via `CACHE_TTL_SECONDS` (default `86400s` = 24h) and are capped by `CACHE_MAX_ENTRIES` (default `100`).

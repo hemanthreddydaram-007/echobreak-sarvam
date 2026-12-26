@@ -103,56 +103,62 @@ def _has_valid_admin_token(request: Request) -> bool:
     return hmac.compare_digest(provided, configured)
 
 
-def require_read_access(request: Request, response: Response) -> Dict[str, Any]:
-    """Protect history/evaluations/exports reads. Allows isolated demo mode only if explicitly enabled."""
-    if _get_admin_token():
-        if not _has_valid_admin_token(request):
-            raise HTTPException(
-                status_code=401,
-                detail="Authentication required. Provide a valid Authorization: Bearer token or X-EchoBreak-Token.",
-            )
-        return {"auth_mode": "admin_token", "reviewer_verified": True}
-    if _is_demo_mode():
-        response.headers["X-EchoBreak-Demo-Mode"] = "true"
-        return {"auth_mode": "unverified_demo_session", "reviewer_verified": False}
-    raise HTTPException(
-        status_code=403,
-        detail="Access denied. Set ADMIN_API_TOKEN or explicitly enable DEMO_MODE=true.",
-    )
+def _resolve_auth_context(request: Request) -> Dict[str, Any]:
+    """Resolve auth state without ever conflating shared token possession with verified identity."""
+    if _has_valid_admin_token(request):
+        return {
+            "scope": "reviewer",
+            "auth_mode": "shared_admin_token",
+            "access_authenticated": True,
+            "reviewer_identity_verified": False,
+            "reviewer_verified": False,
+        }
+    return {
+        "scope": "demo",
+        "auth_mode": "public_demo",
+        "access_authenticated": False,
+        "reviewer_identity_verified": False,
+        "reviewer_verified": False,
+    }
 
 
-def require_write_eval_access(request: Request, response: Response) -> Dict[str, Any]:
-    """Protect human evaluation writes. Marks demo submissions explicitly unverified."""
-    if _get_admin_token():
-        if not _has_valid_admin_token(request):
-            raise HTTPException(
-                status_code=401,
-                detail="Authentication required to submit verified human evaluations.",
-            )
-        return {"auth_mode": "admin_token", "reviewer_verified": True}
-    if _is_demo_mode():
-        response.headers["X-EchoBreak-Demo-Mode"] = "true"
-        return {"auth_mode": "unverified_demo_session", "reviewer_verified": False}
-    raise HTTPException(
-        status_code=403,
-        detail="Access denied. Set ADMIN_API_TOKEN or explicitly enable DEMO_MODE=true.",
-    )
+def require_demo_access(response: Response) -> Dict[str, Any]:
+    """Public demo access is strictly isolated to demo storage and never accesses reviewer records."""
+    if not _is_demo_mode():
+        raise HTTPException(
+            status_code=403,
+            detail="Public demo mode is disabled.",
+        )
+    response.headers["X-EchoBreak-Demo-Mode"] = "true"
+    return {
+        "scope": "demo",
+        "auth_mode": "public_demo",
+        "access_authenticated": False,
+        "reviewer_identity_verified": False,
+        "reviewer_verified": False,
+    }
 
 
-def require_admin_access(request: Request) -> Dict[str, Any]:
-    """Strictly require ADMIN_API_TOKEN for destructive actions (delete/prune)."""
+def require_reviewer_access(request: Request) -> Dict[str, Any]:
+    """Strictly require ADMIN_API_TOKEN for every protected reviewer endpoint."""
     configured = _get_admin_token()
     if not configured:
         raise HTTPException(
             status_code=403,
-            detail="Destructive action disabled unless ADMIN_API_TOKEN is configured.",
+            detail="Protected reviewer mode is disabled because ADMIN_API_TOKEN is not configured.",
         )
     if not _has_valid_admin_token(request):
         raise HTTPException(
             status_code=401,
-            detail="Valid ADMIN_API_TOKEN required for this action.",
+            detail="Authentication required. Provide a valid Authorization: Bearer token.",
         )
-    return {"auth_mode": "admin_token", "reviewer_verified": True}
+    return {
+        "scope": "reviewer",
+        "auth_mode": "shared_admin_token",
+        "access_authenticated": True,
+        "reviewer_identity_verified": False,
+        "reviewer_verified": False,
+    }
 
 DEFAULT_ALLOWED_ORIGINS = [
     "http://localhost:3000",
@@ -486,12 +492,14 @@ def system_status():
             "admin_auth_configured": bool(_get_admin_token()),
             "demo_mode": _is_demo_mode(),
             "delete_requires_admin": True,
+            "cache_prune_requires_admin": True,
+            "reviewer_identity_verified": False,
             "eval_trust_note": (
-                "Evaluations require ADMIN_API_TOKEN and are marked reviewer_verified=true."
-                if _get_admin_token()
-                else "Demo mode: evaluations are marked unverified_demo_session (reviewer_verified=false); DELETE is disabled."
-                if _is_demo_mode()
-                else "Fail-closed: protected endpoints return HTTP 403 until ADMIN_API_TOKEN is set."
+                "Shared ADMIN_API_TOKEN authenticates access only (access_authenticated=true). "
+                "Individual reviewer identity is not independently verified (reviewer_identity_verified=false, reviewer_verified=false)."
+            ),
+            "demo_isolation_note": (
+                "Public demo mode uses isolated demo_history.json and demo_evaluations.json and can never read, export, or delete reviewer records."
             ),
         },
         "cache": get_cache_stats(),
@@ -500,14 +508,16 @@ def system_status():
 
 
 @app.post("/api/cache/prune")
-def prune_disk_cache(auth: Dict[str, Any] = Depends(require_admin_access)):
+def prune_disk_cache(auth: Dict[str, Any] = Depends(require_reviewer_access)):
     return {"status": "ok", "auth_mode": auth["auth_mode"], **prune_cache()}
 
 
 @app.get("/api/cases")
-def list_cases():
+def list_cases(request: Request):
+    auth = _resolve_auth_context(request)
+    scope = "reviewer" if auth["access_authenticated"] else "demo"
     cases = json.loads(CASES_FILE.read_text(encoding="utf-8")) if CASES_FILE.exists() else []
-    history = list_test_runs(limit=200)
+    history = list_test_runs(limit=200, scope=scope) if (scope == "reviewer" or _is_demo_mode()) else []
     tested_by_lang: Dict[str, int] = defaultdict(int)
     tested_case_ids = set()
     for item in history:
@@ -597,8 +607,11 @@ def telephone_loop(req: TelephoneRequest, request: Request):
         "warnings": warnings,
         **res,
     }
-    save_test_run(full_response)
-    return full_response
+    auth = _resolve_auth_context(request)
+    storage_scope = auth["scope"]
+    if storage_scope == "reviewer" or _is_demo_mode():
+        save_test_run(full_response, scope=storage_scope)
+    return {**full_response, "storage_scope": storage_scope, "access_authenticated": auth["access_authenticated"]}
 
 
 @app.post("/api/compare")
@@ -720,25 +733,31 @@ def compare_models(req: CompareRequest, request: Request):
     }
 
     # Save concise summary to history (keeping rounds of candidate for quick overview)
-    save_test_run(
-        {
-            "test_id": test_id,
-            "timestamp": timestamp,
-            "run_type": "compare",
-            "original": req.text.strip(),
-            "language": req.language,
-            "model": f"{req.baseline_model} vs {req.candidate_model}",
-            "model_tier": f"{base_info['tier']} vs {cand_info['tier']}",
-            "speaker": f"{base_speaker} / {cand_speaker}",
-            "pace": req.pace,
-            "enable_preprocessing": req.enable_preprocessing,
-            "baseline_summary": b_sum,
-            "candidate_summary": c_sum,
-            "deltas": response["deltas"],
-            "rounds": candidate_res["rounds"],
-            "warnings": response["warnings"],
-        }
-    )
+    auth = _resolve_auth_context(request)
+    storage_scope = auth["scope"]
+    if storage_scope == "reviewer" or _is_demo_mode():
+        save_test_run(
+            {
+                "test_id": test_id,
+                "timestamp": timestamp,
+                "run_type": "compare",
+                "original": req.text.strip(),
+                "language": req.language,
+                "model": f"{req.baseline_model} vs {req.candidate_model}",
+                "model_tier": f"{base_info['tier']} vs {cand_info['tier']}",
+                "speaker": f"{base_speaker} / {cand_speaker}",
+                "pace": req.pace,
+                "enable_preprocessing": req.enable_preprocessing,
+                "baseline_summary": b_sum,
+                "candidate_summary": c_sum,
+                "deltas": response["deltas"],
+                "rounds": candidate_res["rounds"],
+                "warnings": response["warnings"],
+            },
+            scope=storage_scope,
+        )
+    response["storage_scope"] = storage_scope
+    response["access_authenticated"] = auth["access_authenticated"]
     return response
 
 
@@ -758,6 +777,8 @@ def verify_bug(req: BugCheckRequest, request: Request):
     }
     cache_key = make_cache_key("bug", cache_payload)
 
+    auth = _resolve_auth_context(request)
+    storage_scope = auth["scope"]
     if req.use_cache:
         cached = get_cached(cache_key)
         if cached:
@@ -766,9 +787,12 @@ def verify_bug(req: BugCheckRequest, request: Request):
                 "test_id": test_id,
                 "timestamp": timestamp,
                 "run_type": "bug_check",
+                "storage_scope": storage_scope,
+                "access_authenticated": auth["access_authenticated"],
                 "cached": True,
             }
-            save_test_run(result)
+            if storage_scope == "reviewer" or _is_demo_mode():
+                save_test_run(result, scope=storage_scope)
             return result
 
     enforce_rate_limit(request)
@@ -873,10 +897,13 @@ def verify_bug(req: BugCheckRequest, request: Request):
         "test_id": test_id,
         "timestamp": timestamp,
         "run_type": "bug_check",
+        "storage_scope": storage_scope,
+        "access_authenticated": auth["access_authenticated"],
         **core_result,
         "cached": False,
     }
-    save_test_run(full_result)
+    if storage_scope == "reviewer" or _is_demo_mode():
+        save_test_run(full_result, scope=storage_scope)
     return full_result
 
 
@@ -1009,96 +1036,234 @@ def translate_text(req: TranslateRequest, request: Request):
     return {**result, "cached": False}
 
 
+# --- PUBLIC DEMO ENDPOINTS (strictly isolated demo storage; never accesses reviewer data) ---
+
+@app.get("/api/demo/history")
+def get_demo_history(
+    limit: int = Query(50, ge=1, le=200),
+    run_type: Optional[str] = None,
+    auth: Dict[str, Any] = Depends(require_demo_access),
+):
+    return {
+        "items": list_test_runs(limit=limit, run_type=run_type, scope="demo"),
+        "storage_scope": "demo",
+        "auth_mode": auth["auth_mode"],
+        "access_authenticated": False,
+        "unverified_notice": "PUBLIC DEMO — UNVERIFIED DATA. Never contains protected reviewer records.",
+    }
+
+
+@app.get("/api/demo/history/{test_id}")
+def get_demo_history_item(
+    test_id: str,
+    auth: Dict[str, Any] = Depends(require_demo_access),
+):
+    item = get_test_run(test_id, scope="demo")
+    if not item:
+        raise HTTPException(status_code=404, detail=f"Demo test run '{test_id}' not found.")
+    evals = list_evaluations(test_id=test_id, scope="demo")
+    return {
+        "item": item,
+        "human_evaluations": evals,
+        "storage_scope": "demo",
+        "auth_mode": auth["auth_mode"],
+        "access_authenticated": False,
+    }
+
+
+@app.get("/api/demo/evaluations")
+def get_demo_evaluations(
+    test_id: Optional[str] = None,
+    auth: Dict[str, Any] = Depends(require_demo_access),
+):
+    return {
+        "evaluations": list_evaluations(test_id=test_id, scope="demo"),
+        "storage_scope": "demo",
+        "auth_mode": auth["auth_mode"],
+        "access_authenticated": False,
+    }
+
+
+@app.post("/api/demo/evaluations")
+def create_demo_evaluation(
+    req: HumanEvaluationRequest,
+    auth: Dict[str, Any] = Depends(require_demo_access),
+):
+    if not get_test_run(req.test_id, scope="demo"):
+        raise HTTPException(status_code=404, detail=f"Demo test_id '{req.test_id}' not found in demo history.")
+    payload = req.model_dump()
+    payload.update(
+        {
+            "auth_mode": "public_demo",
+            "access_authenticated": False,
+            "reviewer_identity_verified": False,
+            "reviewer_verified": False,
+            "source": "public_demo_unverified",
+        }
+    )
+    return save_evaluation(payload, scope="demo")
+
+
+@app.get("/api/demo/export/{test_id}")
+def export_demo_test_run(
+    test_id: str,
+    format: Literal["json", "csv", "markdown"] = "json",
+    auth: Dict[str, Any] = Depends(require_demo_access),
+):
+    run = get_test_run(test_id, scope="demo")
+    if not run:
+        raise HTTPException(status_code=404, detail=f"Demo test run '{test_id}' not found.")
+    evals = list_evaluations(test_id=test_id, scope="demo")
+    if format == "json":
+        return {
+            "exported_at": utc_now_iso(),
+            "storage_scope": "demo",
+            "auth_mode": auth["auth_mode"],
+            "access_authenticated": False,
+            "unverified_export": True,
+            "notice": "UNVERIFIED PUBLIC DEMO EXPORT — Not an authenticated reviewer submission.",
+            "test_run": run,
+            "human_evaluations": evals,
+        }
+    if format == "csv":
+        csv_text = test_run_to_csv(run, evals, scope="demo")
+        return PlainTextResponse(
+            content=csv_text,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="echobreak-demo-{test_id}.csv"'},
+        )
+    md_text = test_run_to_markdown(run, evals, scope="demo")
+    return PlainTextResponse(
+        content=md_text,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="echobreak-demo-{test_id}.md"'},
+    )
+
+
+# --- PROTECTED REVIEWER ENDPOINTS (always require valid ADMIN_API_TOKEN) ---
+
 @app.get("/api/history")
 def get_history(
     limit: int = Query(50, ge=1, le=200),
     run_type: Optional[str] = None,
-    auth: Dict[str, Any] = Depends(require_read_access),
+    auth: Dict[str, Any] = Depends(require_reviewer_access),
 ):
-    return {"items": list_test_runs(limit=limit, run_type=run_type), "auth_mode": auth["auth_mode"]}
+    return {
+        "items": list_test_runs(limit=limit, run_type=run_type, scope="reviewer"),
+        "storage_scope": "reviewer",
+        "auth_mode": auth["auth_mode"],
+        "access_authenticated": True,
+        "reviewer_identity_verified": False,
+    }
 
 
 @app.get("/api/history/{test_id}")
 def get_history_item(
     test_id: str,
-    auth: Dict[str, Any] = Depends(require_read_access),
+    auth: Dict[str, Any] = Depends(require_reviewer_access),
 ):
-    item = get_test_run(test_id)
+    item = get_test_run(test_id, scope="reviewer")
     if not item:
         raise HTTPException(status_code=404, detail=f"Test run '{test_id}' not found.")
-    evals = list_evaluations(test_id=test_id)
-    return {"item": item, "human_evaluations": evals, "auth_mode": auth["auth_mode"]}
+    evals = list_evaluations(test_id=test_id, scope="reviewer")
+    return {
+        "item": item,
+        "human_evaluations": evals,
+        "storage_scope": "reviewer",
+        "auth_mode": auth["auth_mode"],
+        "access_authenticated": True,
+        "reviewer_identity_verified": False,
+    }
 
 
 @app.delete("/api/history/{test_id}")
 def delete_history_item(
     test_id: str,
-    auth: Dict[str, Any] = Depends(require_admin_access),
+    auth: Dict[str, Any] = Depends(require_reviewer_access),
 ):
-    deleted = delete_test_run(test_id)
+    deleted = delete_test_run(test_id, scope="reviewer")
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Test run '{test_id}' not found.")
-    return {"deleted": True, "test_id": test_id, "auth_mode": auth["auth_mode"]}
+    return {
+        "deleted": True,
+        "test_id": test_id,
+        "storage_scope": "reviewer",
+        "auth_mode": auth["auth_mode"],
+        "access_authenticated": True,
+    }
 
 
 @app.get("/api/evaluations")
 def get_evaluations(
     test_id: Optional[str] = None,
-    auth: Dict[str, Any] = Depends(require_read_access),
+    auth: Dict[str, Any] = Depends(require_reviewer_access),
 ):
-    return {"evaluations": list_evaluations(test_id=test_id), "auth_mode": auth["auth_mode"]}
+    return {
+        "evaluations": list_evaluations(test_id=test_id, scope="reviewer"),
+        "storage_scope": "reviewer",
+        "auth_mode": auth["auth_mode"],
+        "access_authenticated": True,
+        "reviewer_identity_verified": False,
+    }
 
 
 @app.post("/api/evaluations")
 def create_evaluation(
     req: HumanEvaluationRequest,
-    auth: Dict[str, Any] = Depends(require_write_eval_access),
+    auth: Dict[str, Any] = Depends(require_reviewer_access),
 ):
-    if not get_test_run(req.test_id):
-        raise HTTPException(status_code=404, detail=f"Referenced test_id '{req.test_id}' not found in history.")
+    if not get_test_run(req.test_id, scope="reviewer"):
+        raise HTTPException(status_code=404, detail=f"Referenced test_id '{req.test_id}' not found in reviewer history.")
     payload = req.model_dump()
-    payload["auth_mode"] = auth["auth_mode"]
-    payload["reviewer_verified"] = auth["reviewer_verified"]
-    payload["source"] = (
-        "human_reviewer_verified" if auth["reviewer_verified"] else "demo_unverified_reviewer"
+    payload.update(
+        {
+            "auth_mode": "shared_admin_token",
+            "access_authenticated": True,
+            "reviewer_identity_verified": False,
+            "reviewer_verified": False,
+            "source": "authenticated_shared_token",
+        }
     )
-    entry = save_evaluation(payload)
-    return entry
+    return save_evaluation(payload, scope="reviewer")
 
 
 @app.get("/api/export/{test_id}")
 def export_test_run(
     test_id: str,
     format: Literal["json", "csv", "markdown"] = "json",
-    auth: Dict[str, Any] = Depends(require_read_access),
+    auth: Dict[str, Any] = Depends(require_reviewer_access),
 ):
-    run = get_test_run(test_id)
+    run = get_test_run(test_id, scope="reviewer")
     if not run:
         raise HTTPException(status_code=404, detail=f"Test run '{test_id}' not found.")
-    evals = list_evaluations(test_id=test_id)
+    evals = list_evaluations(test_id=test_id, scope="reviewer")
 
     if format == "json":
         return {
             "exported_at": utc_now_iso(),
+            "storage_scope": "reviewer",
             "auth_mode": auth["auth_mode"],
+            "access_authenticated": True,
+            "reviewer_identity_verified": False,
+            "reviewer_verified": False,
             "test_run": run,
             "human_evaluations": evals,
             "limitations": [
                 "Automated WER/CER may be inflated by harmless transliteration or currency word expansion.",
-                "Human evaluations are stored separately from automated findings; check reviewer_verified flag.",
+                "Shared admin token proves secret possession only; individual reviewer identity is not independently verified.",
                 "Beta/preview model testing is BLOCKED unless PREVIEW_TTS_MODEL is explicitly configured.",
             ],
         }
     if format == "csv":
-        csv_text = test_run_to_csv(run, evals)
+        csv_text = test_run_to_csv(run, evals, scope="reviewer")
         return PlainTextResponse(
             content=csv_text,
             media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": f'attachment; filename="echobreak-{test_id}.csv"'},
+            headers={"Content-Disposition": f'attachment; filename="echobreak-reviewer-{test_id}.csv"'},
         )
-    md_text = test_run_to_markdown(run, evals)
+    md_text = test_run_to_markdown(run, evals, scope="reviewer")
     return PlainTextResponse(
         content=md_text,
         media_type="text/markdown; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="echobreak-{test_id}.md"'},
+        headers={"Content-Disposition": f'attachment; filename="echobreak-reviewer-{test_id}.md"'},
     )

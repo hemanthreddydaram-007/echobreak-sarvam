@@ -3,6 +3,7 @@ import io
 import os
 import sys
 import tempfile
+import time
 import unittest
 import wave
 from pathlib import Path
@@ -25,6 +26,31 @@ def make_test_wav_b64(duration_s: float = 0.2, rate: int = 16000) -> str:
         wf.setframerate(rate)
         wf.writeframes(b"\x00\x00" * int(rate * duration_s))
     return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+class IsolatedStoreMixin:
+    def _setup_isolated_stores(self):
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        d = Path(self.tmp_dir.name)
+        self._orig_files = (
+            history_store.DEMO_HISTORY_FILE,
+            history_store.DEMO_EVALUATIONS_FILE,
+            history_store.REVIEWER_HISTORY_FILE,
+            history_store.REVIEWER_EVALUATIONS_FILE,
+        )
+        history_store.DEMO_HISTORY_FILE = d / "demo_history.json"
+        history_store.DEMO_EVALUATIONS_FILE = d / "demo_evaluations.json"
+        history_store.REVIEWER_HISTORY_FILE = d / "reviewer_history.json"
+        history_store.REVIEWER_EVALUATIONS_FILE = d / "reviewer_evaluations.json"
+
+    def _teardown_isolated_stores(self):
+        (
+            history_store.DEMO_HISTORY_FILE,
+            history_store.DEMO_EVALUATIONS_FILE,
+            history_store.REVIEWER_HISTORY_FILE,
+            history_store.REVIEWER_EVALUATIONS_FILE,
+        ) = self._orig_files
+        self.tmp_dir.cleanup()
 
 
 class DriftEvalTests(unittest.TestCase):
@@ -81,31 +107,29 @@ class DriftEvalTests(unittest.TestCase):
         self.assertAlmostEqual(meta["duration_seconds"], 0.25, places=2)
 
 
-class ApiIntegrationTests(unittest.TestCase):
+class ApiIntegrationTests(IsolatedStoreMixin, unittest.TestCase):
     def setUp(self):
         from fastapi.testclient import TestClient
 
-        self.tmp_dir = tempfile.TemporaryDirectory()
-        self.orig_hist = history_store.HISTORY_FILE
-        self.orig_eval = history_store.EVALUATIONS_FILE
-        history_store.HISTORY_FILE = Path(self.tmp_dir.name) / "history.json"
-        history_store.EVALUATIONS_FILE = Path(self.tmp_dir.name) / "evaluations.json"
+        self._setup_isolated_stores()
         self.client = TestClient(api_main.app)
 
     def tearDown(self):
-        history_store.HISTORY_FILE = self.orig_hist
-        history_store.EVALUATIONS_FILE = self.orig_eval
-        self.tmp_dir.cleanup()
+        self._teardown_isolated_stores()
 
     def test_health_and_status_do_not_leak_secrets(self):
-        with patch.dict(os.environ, {"SARVAM_API_KEY": "super-secret-value-123"}):
+        with patch.dict(
+            os.environ,
+            {"SARVAM_API_KEY": "super-secret-value-123", "ADMIN_API_TOKEN": "admin-secret-xyz"},
+        ):
             r = self.client.get("/api/status")
             self.assertEqual(r.status_code, 200)
-            body = r.text
-            self.assertNotIn("super-secret-value-123", body)
+            self.assertNotIn("super-secret-value-123", r.text)
+            self.assertNotIn("admin-secret-xyz", r.text)
             data = r.json()
             self.assertTrue(data["api_key_configured"])
-            self.assertIn("preview_tts_status", data)
+            self.assertTrue(data["access_control"]["admin_auth_configured"])
+            self.assertFalse(data["access_control"]["reviewer_identity_verified"])
 
     def test_cases_reports_coverage_matrix(self):
         r = self.client.get("/api/cases")
@@ -128,9 +152,10 @@ class ApiIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(r2.status_code, 422)
 
-    def test_telephone_history_human_eval_and_exports(self):
+    def test_telephone_demo_flow_history_eval_and_exports(self):
         fake_wav = make_test_wav_b64(0.15, 16000)
         with (
+            patch.dict(os.environ, {"ADMIN_API_TOKEN": "admin-tok", "DEMO_MODE": "true"}),
             patch.object(
                 api_main,
                 "run_tts",
@@ -169,45 +194,48 @@ class ApiIntegrationTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200)
             payload = r.json()
             test_id = payload["test_id"]
-            self.assertEqual(payload["rounds"][0]["tts_request_id"], "req_tts_unit_1")
-            self.assertEqual(payload["rounds"][0]["audio_metadata"]["sample_rate_hz"], 16000)
+            self.assertEqual(payload["storage_scope"], "demo")
+            self.assertFalse(payload["access_authenticated"])
 
-            # History
-            h = self.client.get("/api/history")
-            self.assertEqual(h.status_code, 200)
-            self.assertEqual(len(h.json()["items"]), 1)
+            # Demo history contains it; reviewer history does NOT
+            dh = self.client.get("/api/demo/history")
+            self.assertEqual(dh.status_code, 200)
+            self.assertEqual(len(dh.json()["items"]), 1)
+            rh = self.client.get("/api/history", headers={"Authorization": "Bearer admin-tok"})
+            self.assertEqual(rh.status_code, 200)
+            self.assertEqual(len(rh.json()["items"]), 0)
 
-            # Human evaluation (separate from automated) — in demo mode must be marked unverified
+            # Demo evaluation remains explicitly unverified
             ev = self.client.post(
-                "/api/evaluations",
+                "/api/demo/evaluations",
                 json={
                     "test_id": test_id,
                     "round_or_run": 1,
                     "verdict": "confirmed_real",
                     "pronunciation_rating": 4,
                     "intelligibility_rating": 3,
-                    "reviewer": "qa_tester",
-                    "comment": "AM marker was genuinely dropped in audio.",
+                    "reviewer": "demo_visitor",
+                    "comment": "Testing demo eval isolation.",
                 },
             )
             self.assertEqual(ev.status_code, 200)
-            self.assertEqual(ev.json()["source"], "demo_unverified_reviewer")
+            self.assertFalse(ev.json()["access_authenticated"])
+            self.assertFalse(ev.json()["reviewer_identity_verified"])
             self.assertFalse(ev.json()["reviewer_verified"])
-            self.assertEqual(ev.json()["auth_mode"], "unverified_demo_session")
+            self.assertEqual(ev.json()["source"], "public_demo_unverified")
 
-            # Exports
-            ej = self.client.get(f"/api/export/{test_id}?format=json")
+            # Demo exports are clearly labelled unverified
+            ej = self.client.get(f"/api/demo/export/{test_id}?format=json")
             self.assertEqual(ej.status_code, 200)
-            self.assertEqual(len(ej.json()["human_evaluations"]), 1)
+            self.assertTrue(ej.json()["unverified_export"])
 
-            ec = self.client.get(f"/api/export/{test_id}?format=csv")
+            ec = self.client.get(f"/api/demo/export/{test_id}?format=csv")
             self.assertEqual(ec.status_code, 200)
-            self.assertIn("text/csv", ec.headers["content-type"])
-            self.assertIn(test_id, ec.text)
+            self.assertIn("UNVERIFIED_PUBLIC_DEMO", ec.text)
 
-            em = self.client.get(f"/api/export/{test_id}?format=markdown")
+            em = self.client.get(f"/api/demo/export/{test_id}?format=markdown")
             self.assertEqual(em.status_code, 200)
-            self.assertIn("Human Evaluations", em.text)
+            self.assertIn("UNVERIFIED PUBLIC DEMO EXPORT", em.text)
 
     def test_compare_models_returns_deltas(self):
         fake_wav = make_test_wav_b64(0.1, 16000)
@@ -249,89 +277,116 @@ class ApiIntegrationTests(unittest.TestCase):
                 },
             )
             self.assertEqual(r.status_code, 200)
-            d = r.json()["deltas"]
-            self.assertEqual(d["tts_latency_delta_ms"], -90.0)
+            self.assertEqual(r.json()["deltas"]["tts_latency_delta_ms"], -90.0)
 
 
-class AccessControlTests(unittest.TestCase):
+class AccessControlAndIsolationTests(IsolatedStoreMixin, unittest.TestCase):
     def setUp(self):
         from fastapi.testclient import TestClient
 
-        self.tmp_dir = tempfile.TemporaryDirectory()
-        self.orig_hist = history_store.HISTORY_FILE
-        self.orig_eval = history_store.EVALUATIONS_FILE
-        history_store.HISTORY_FILE = Path(self.tmp_dir.name) / "history.json"
-        history_store.EVALUATIONS_FILE = Path(self.tmp_dir.name) / "evaluations.json"
-        self.saved = history_store.save_test_run(
+        self._setup_isolated_stores()
+        history_store.save_test_run(
             {
-                "test_id": "unit-protected-id-1",
+                "test_id": "rev-secret-run-1",
                 "timestamp": "2026-12-26T00:00:00+00:00",
                 "run_type": "telephone",
-                "original": "Test sentence",
+                "original": "Private reviewer sentence",
                 "language": "en-IN",
                 "model": "bulbul:v4-flash",
                 "rounds": [],
-            }
+            },
+            scope="reviewer",
+        )
+        history_store.save_evaluation(
+            {
+                "test_id": "rev-secret-run-1",
+                "verdict": "confirmed_real",
+                "reviewer": "rev_label",
+                "access_authenticated": True,
+                "reviewer_identity_verified": False,
+                "reviewer_verified": False,
+            },
+            scope="reviewer",
         )
         self.client = TestClient(api_main.app)
 
     def tearDown(self):
-        history_store.HISTORY_FILE = self.orig_hist
-        history_store.EVALUATIONS_FILE = self.orig_eval
-        self.tmp_dir.cleanup()
+        self._teardown_isolated_stores()
 
-    def test_protected_endpoints_reject_missing_or_wrong_token(self):
-        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "top-secret-admin-tok", "DEMO_MODE": "false"}):
+    def test_public_users_cannot_access_reviewer_endpoints_even_in_demo_mode(self):
+        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "top-secret-admin-tok", "DEMO_MODE": "true"}):
             self.assertEqual(self.client.get("/api/history").status_code, 401)
-            self.assertEqual(self.client.get("/api/history/unit-protected-id-1").status_code, 401)
-            self.assertEqual(self.client.delete("/api/history/unit-protected-id-1").status_code, 401)
+            self.assertEqual(self.client.get("/api/history/rev-secret-run-1").status_code, 401)
             self.assertEqual(self.client.get("/api/evaluations").status_code, 401)
-            self.assertEqual(self.client.get("/api/export/unit-protected-id-1?format=json").status_code, 401)
+            self.assertEqual(self.client.delete("/api/history/rev-secret-run-1").status_code, 401)
+            self.assertEqual(self.client.get("/api/export/rev-secret-run-1?format=json").status_code, 401)
             self.assertEqual(self.client.post("/api/cache/prune").status_code, 401)
             self.assertEqual(
                 self.client.post(
                     "/api/evaluations",
-                    json={"test_id": "unit-protected-id-1", "verdict": "confirmed_real"},
+                    json={"test_id": "rev-secret-run-1", "verdict": "confirmed_real"},
                     headers={"Authorization": "Bearer wrong-token"},
                 ).status_code,
                 401,
             )
-            # Status endpoint must never leak the token
-            status = self.client.get("/api/status")
-            self.assertEqual(status.status_code, 200)
-            self.assertNotIn("top-secret-admin-tok", status.text)
-            self.assertTrue(status.json()["access_control"]["admin_auth_configured"])
 
-    def test_valid_admin_token_grants_verified_eval_and_delete(self):
+    def test_demo_endpoints_cannot_cross_into_reviewer_storage(self):
+        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "top-secret-admin-tok", "DEMO_MODE": "true"}):
+            dh = self.client.get("/api/demo/history")
+            self.assertEqual(dh.status_code, 200)
+            self.assertEqual(dh.headers.get("x-echobreak-demo-mode"), "true")
+            self.assertNotIn("rev-secret-run-1", dh.text)
+
+            de = self.client.get("/api/demo/evaluations")
+            self.assertEqual(de.status_code, 200)
+            self.assertNotIn("rev-secret-run-1", de.text)
+
+            self.assertEqual(self.client.get("/api/demo/export/rev-secret-run-1").status_code, 404)
+            self.assertEqual(
+                self.client.post(
+                    "/api/demo/evaluations",
+                    json={"test_id": "rev-secret-run-1", "verdict": "confirmed_real"},
+                ).status_code,
+                404,
+            )
+
+    def test_valid_shared_token_does_not_claim_verified_identity(self):
         with patch.dict(os.environ, {"ADMIN_API_TOKEN": "top-secret-admin-tok"}):
             headers = {"Authorization": "Bearer top-secret-admin-tok"}
-            self.assertEqual(self.client.get("/api/history", headers=headers).status_code, 200)
             ev = self.client.post(
                 "/api/evaluations",
-                json={"test_id": "unit-protected-id-1", "verdict": "confirmed_real", "reviewer": "lead"},
-                headers={"X-EchoBreak-Token": "top-secret-admin-tok"},
+                json={"test_id": "rev-secret-run-1", "verdict": "confirmed_real", "reviewer": "lead"},
+                headers=headers,
             )
             self.assertEqual(ev.status_code, 200)
-            self.assertTrue(ev.json()["reviewer_verified"])
-            self.assertEqual(ev.json()["source"], "human_reviewer_verified")
+            body = ev.json()
+            self.assertTrue(body["access_authenticated"])
+            self.assertFalse(body["reviewer_identity_verified"])
+            self.assertFalse(body["reviewer_verified"])
+            self.assertEqual(body["auth_mode"], "shared_admin_token")
+
+            # Authenticated export works and does not leak token
+            exp = self.client.get("/api/export/rev-secret-run-1?format=json", headers=headers)
+            self.assertEqual(exp.status_code, 200)
+            self.assertNotIn("top-secret-admin-tok", exp.text)
+
+            # Authenticated delete works
             self.assertEqual(
-                self.client.delete("/api/history/unit-protected-id-1", headers=headers).status_code,
+                self.client.delete("/api/history/rev-secret-run-1", headers=headers).status_code,
                 200,
             )
 
-    def test_fail_closed_when_demo_mode_false_and_no_token(self):
-        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "", "DEMO_MODE": "false"}):
+    def test_reviewer_endpoints_fail_closed_when_token_unset(self):
+        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "", "DEMO_MODE": "true"}):
             self.assertEqual(self.client.get("/api/history").status_code, 403)
             self.assertEqual(self.client.get("/api/evaluations").status_code, 403)
-            self.assertEqual(self.client.get("/api/export/unit-protected-id-1").status_code, 403)
-            self.assertEqual(self.client.delete("/api/history/unit-protected-id-1").status_code, 403)
+            self.assertEqual(self.client.get("/api/export/rev-secret-run-1").status_code, 403)
+            self.assertEqual(self.client.delete("/api/history/rev-secret-run-1").status_code, 403)
+            self.assertEqual(self.client.post("/api/cache/prune").status_code, 403)
 
-    def test_demo_mode_disables_delete_and_flags_header(self):
-        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "", "DEMO_MODE": "true"}):
-            r = self.client.get("/api/history")
-            self.assertEqual(r.status_code, 200)
-            self.assertEqual(r.headers.get("x-echobreak-demo-mode"), "true")
-            self.assertEqual(self.client.delete("/api/history/unit-protected-id-1").status_code, 403)
+    def test_demo_store_delete_always_rejected(self):
+        with self.assertRaises(PermissionError):
+            history_store.delete_test_run("anything", scope="demo")
 
 
 class ProxyAndRateLimitTests(unittest.TestCase):
@@ -383,8 +438,6 @@ class CacheRetentionTests(unittest.TestCase):
         self.tmp_dir.cleanup()
 
     def test_expired_cache_entry_is_removed_and_returns_none(self):
-        import time
-
         key = "expired_key"
         cache_store.set_cached(key, {"audio": "AAAA"})
         p = cache_store.CACHE_DIR / f"{key}.json"
@@ -394,8 +447,6 @@ class CacheRetentionTests(unittest.TestCase):
         self.assertFalse(p.exists())
 
     def test_prune_cache_enforces_max_entries(self):
-        import time
-
         for i in range(5):
             p = cache_store.CACHE_DIR / f"k{i}.json"
             p.write_text('{"ok": true}', encoding="utf-8")

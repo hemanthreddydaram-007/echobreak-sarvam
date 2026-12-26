@@ -63,7 +63,10 @@ export interface SystemStatusResponse {
     admin_auth_configured: boolean;
     demo_mode: boolean;
     delete_requires_admin: boolean;
+    cache_prune_requires_admin?: boolean;
+    reviewer_identity_verified?: boolean;
     eval_trust_note: string;
+    demo_isolation_note?: string;
   };
   cache?: {
     entry_count: number;
@@ -251,8 +254,11 @@ export interface HistoryItem {
 export interface HumanEvaluation {
   evaluation_id: string;
   created_at: string;
+  storage_scope?: "demo" | "reviewer";
   source: string;
   auth_mode?: string;
+  access_authenticated?: boolean;
+  reviewer_identity_verified?: boolean;
   reviewer_verified?: boolean;
   test_id: string;
   round_or_run: number | null;
@@ -306,61 +312,75 @@ export async function fetchSystemStatus(): Promise<SystemStatusResponse> {
   return res.json();
 }
 
-export async function runTelephone(payload: {
-  text: string;
-  language: string;
-  model: string;
-  speaker: string;
-  pace: number;
-  enable_preprocessing: boolean;
-  rounds: number;
-  use_cache: boolean;
-  case_id?: string;
-}): Promise<TelephoneResponse> {
+export function getAuthHeaders(token?: string): Record<string, string> {
+  const clean = (token || "").trim();
+  return clean ? { Authorization: `Bearer ${clean}` } : {};
+}
+
+export async function runTelephone(
+  payload: {
+    text: string;
+    language: string;
+    model: string;
+    speaker: string;
+    pace: number;
+    enable_preprocessing: boolean;
+    rounds: number;
+    use_cache: boolean;
+    case_id?: string;
+  },
+  adminToken?: string
+): Promise<TelephoneResponse> {
   const res = await fetch(`${API_URL}/api/telephone`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders(adminToken) },
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(await parseError(res, "Telephone loop failed"));
   return res.json();
 }
 
-export async function runCompare(payload: {
-  text: string;
-  language: string;
-  baseline_model: string;
-  candidate_model: string;
-  baseline_speaker?: string;
-  candidate_speaker?: string;
-  pace: number;
-  enable_preprocessing: boolean;
-  rounds: number;
-  use_cache: boolean;
-}): Promise<CompareResponse> {
+export async function runCompare(
+  payload: {
+    text: string;
+    language: string;
+    baseline_model: string;
+    candidate_model: string;
+    baseline_speaker?: string;
+    candidate_speaker?: string;
+    pace: number;
+    enable_preprocessing: boolean;
+    rounds: number;
+    use_cache: boolean;
+  },
+  adminToken?: string
+): Promise<CompareResponse> {
   const res = await fetch(`${API_URL}/api/compare`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders(adminToken) },
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(await parseError(res, "Model comparison failed"));
   return res.json();
 }
 
-export async function runBugCheck(payload: {
-  text: string;
-  language: string;
-  model: string;
-  speaker: string;
-  pace: number;
-  enable_preprocessing: boolean;
-  runs: number;
-  use_cache: boolean;
-  case_id?: string;
-}): Promise<BugCheckResponse> {
+export async function runBugCheck(
+  payload: {
+    text: string;
+    language: string;
+    model: string;
+    speaker: string;
+    pace: number;
+    enable_preprocessing: boolean;
+    runs: number;
+    use_cache: boolean;
+    case_id?: string;
+  },
+  adminToken?: string
+): Promise<BugCheckResponse> {
   const res = await fetch(`${API_URL}/api/bug`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...getAuthHeaders(adminToken) },
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(await parseError(res, "Bug verification failed"));
@@ -404,37 +424,39 @@ export async function runTranslate(payload: {
   return res.json();
 }
 
-export function getAdminHeaders(token?: string): Record<string, string> {
-  const clean = (token || "").trim();
-  return clean ? { "X-EchoBreak-Token": clean } : {};
-}
-
-export async function fetchHistory(limit = 50, adminToken?: string): Promise<HistoryItem[]> {
-  const res = await fetch(`${API_URL}/api/history?limit=${limit}`, {
+export async function fetchHistory(
+  limit = 50,
+  mode: "demo" | "reviewer" = "demo",
+  adminToken?: string
+): Promise<HistoryItem[]> {
+  const path = mode === "reviewer" ? "/api/history" : "/api/demo/history";
+  const res = await fetch(`${API_URL}${path}?limit=${limit}`, {
     cache: "no-store",
-    headers: getAdminHeaders(adminToken),
+    headers: mode === "reviewer" ? getAuthHeaders(adminToken) : {},
   });
   if (!res.ok) throw new Error(await parseError(res, "Failed to load history"));
   const data = await res.json();
   return data.items || [];
 }
 
-export async function deleteHistoryItem(testId: string, adminToken?: string): Promise<void> {
-  const res = await fetch(`${API_URL}/api/history/${testId}`, {
+export async function deleteHistoryItem(testId: string, adminToken: string): Promise<void> {
+  const res = await fetch(`${API_URL}/api/history/${encodeURIComponent(testId)}`, {
     method: "DELETE",
-    headers: getAdminHeaders(adminToken),
+    headers: getAuthHeaders(adminToken),
   });
   if (!res.ok) throw new Error(await parseError(res, "Failed to delete run"));
 }
 
 export async function fetchEvaluations(
   testId?: string,
+  mode: "demo" | "reviewer" = "demo",
   adminToken?: string
 ): Promise<HumanEvaluation[]> {
+  const basePath = mode === "reviewer" ? "/api/evaluations" : "/api/demo/evaluations";
   const qs = testId ? `?test_id=${encodeURIComponent(testId)}` : "";
-  const res = await fetch(`${API_URL}/api/evaluations${qs}`, {
+  const res = await fetch(`${API_URL}${basePath}${qs}`, {
     cache: "no-store",
-    headers: getAdminHeaders(adminToken),
+    headers: mode === "reviewer" ? getAuthHeaders(adminToken) : {},
   });
   if (!res.ok) throw new Error(await parseError(res, "Failed to load evaluations"));
   const data = await res.json();
@@ -452,17 +474,59 @@ export async function submitEvaluation(
     reviewer: string;
     comment: string;
   },
+  mode: "demo" | "reviewer" = "demo",
   adminToken?: string
 ): Promise<HumanEvaluation> {
-  const res = await fetch(`${API_URL}/api/evaluations`, {
+  const path = mode === "reviewer" ? "/api/evaluations" : "/api/demo/evaluations";
+  const res = await fetch(`${API_URL}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...getAdminHeaders(adminToken) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(mode === "reviewer" ? getAuthHeaders(adminToken) : {}),
+    },
     body: JSON.stringify(payload),
   });
   if (!res.ok) throw new Error(await parseError(res, "Failed to save evaluation"));
   return res.json();
 }
 
-export function getExportUrl(testId: string, format: "json" | "csv" | "markdown"): string {
-  return `${API_URL}/api/export/${encodeURIComponent(testId)}?format=${format}`;
+export async function pruneCache(adminToken: string): Promise<{
+  removed_expired: number;
+  removed_overflow: number;
+  remaining: number;
+}> {
+  const res = await fetch(`${API_URL}/api/cache/prune`, {
+    method: "POST",
+    headers: getAuthHeaders(adminToken),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Cache prune failed"));
+  return res.json();
+}
+
+export async function downloadExport(
+  testId: string,
+  format: "json" | "csv" | "markdown",
+  mode: "demo" | "reviewer" = "demo",
+  adminToken?: string
+): Promise<void> {
+  const basePath =
+    mode === "reviewer"
+      ? `/api/export/${encodeURIComponent(testId)}`
+      : `/api/demo/export/${encodeURIComponent(testId)}`;
+  const res = await fetch(`${API_URL}${basePath}?format=${format}`, {
+    method: "GET",
+    headers: mode === "reviewer" ? getAuthHeaders(adminToken) : {},
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Export download failed"));
+  const blob = await res.blob();
+  const ext = format === "markdown" ? "md" : format;
+  const filename = `echobreak-${mode}-${testId.slice(0, 8)}.${ext}`;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
