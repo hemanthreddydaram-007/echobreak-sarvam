@@ -5,28 +5,30 @@
 ## 1. Local Automated Verification (2026-12-26)
 
 ### Evidence & Verification Classification (Strict Separation)
-1. **Mocked Unit & Integration Tests:** **25 / 25 PASSED** locally (`backend/tests/test_echobreak.py`). *Mocks Sarvam SDK inside tests only.*
+1. **Mocked Unit & Integration Tests:** **31 / 31 PASSED** locally (`backend/tests/test_echobreak.py`). *Mocks Sarvam SDK inside tests only.*
 2. **Actual Sarvam Production API Tests (Local):** **BLOCKED** — `SARVAM_API_KEY` not configured locally (`backend/.env` absent). Prior Dec 25 runs are documented in Section 3 below.
 3. **Official Sarvam Early Preview Model Tests:** **BLOCKED** — `PREVIEW_TTS_MODEL` blank until Sarvam emails the official model ID.
 4. **Public Demo Evaluations:** Isolated in `demo_evaluations.json`, flagged `access_authenticated: false`, `reviewer_identity_verified: false`, `reviewer_verified: false`, `source: "public_demo_unverified"`.
 5. **Authenticated Access (Shared Admin Token):** Verified via `Authorization: Bearer` header (`access_authenticated: true`, `source: "authenticated_shared_token"`).
 6. **Individually Verified Reviewer Identity:** **NOT IMPLEMENTED** in v0.3.0 (`reviewer_identity_verified: false`, `reviewer_verified: false`).
-7. **GitHub Actions CI (`.github/workflows/ci.yml`):** Checked after pushing the final commit (see final release report for exact run URL and status).
+7. **GitHub Actions CI (`.github/workflows/ci.yml`):** Verified passing on commit `73d78a2` — Run `51902937627` (`completed / success` on both jobs: https://github.com/hemanthreddydaram-007/echobreak-sarvam/actions/runs/51902937627).
 
 ### Backend Unit & Integration Suite
 - **Command:** `backend\.venv\Scripts\python.exe -m unittest discover -s backend\tests -v`
-- **Result:** **25 / 25 PASSED**
+- **Result:** **31 / 31 PASSED**
 - **Key Security & Isolation Assertions Verified:**
-  - Protected reviewer endpoints accept **exclusively** `Authorization: Bearer <token>`; legacy `X-EchoBreak-Token` alone or alongside an invalid Bearer token returns `401`; non-Bearer schemes return `401`.
+  - Protected reviewer endpoints accept **exclusively** `Authorization: Bearer <token>`; legacy `X-EchoBreak-Token` alone or alongside an invalid Bearer token returns `401`; non-Bearer schemes return `401`; non-ASCII Bearer tokens return `False`/`401` rather than `500`.
   - Public users cannot read, evaluate, export, or delete reviewer records or prune caches even when `DEMO_MODE=true` (`401`).
+  - `POST /api/baseline` with `save=true` rejects unauthenticated writes (`401`).
   - Demo endpoints (`/api/demo/*`) cannot cross into reviewer storage (`404` / zero leakage).
   - Protected reviewer endpoints fail closed (`403`) when `ADMIN_API_TOKEN` is unset.
   - Deletion is always rejected in demo scope (`PermissionError`).
   - Shared admin token sets `access_authenticated: true` while keeping `reviewer_identity_verified: false` and `reviewer_verified: false`.
-  - Exports use authenticated fetch + Blob downloads in the frontend; tokens never appear in URLs, responses, or exports.
-  - Demo exports are stamped `UNVERIFIED_PUBLIC_DEMO` / `UNVERIFIED PUBLIC DEMO EXPORT`.
+  - JSON export response in backend test omits `ADMIN_API_TOKEN`; CSV export neutralizes formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`); demo exports are stamped `UNVERIFIED_PUBLIC_DEMO` / `UNVERIFIED PUBLIC DEMO EXPORT`. *(Note: frontend `fetch` + `Blob` export behavior is verified by code inspection and TypeScript build, not automated frontend unit tests.)*
   - `TRUSTED_PROXY_COUNT` defeats spoofed prepended `X-Forwarded-For` headers and malformed IPs.
   - Cache TTL expiry deletes expired files and `prune_cache` enforces `max_entries`.
+  - `GET /health` returns HTTP `200` and `version: "0.3.0"`.
+  - Unverified currency word expansion (`"rs 400"` → `"five hundred rupees"`) is flagged `severity: "warning"`, `is_harmless_candidate: false`.
 
 *Note: Unit tests mock the Sarvam SDK inside `backend/tests/test_echobreak.py` only; no production code contains mock responses.*
 
@@ -51,7 +53,7 @@
 | Frontend (Vercel) | `https://echobreak-sarvam.vercel.app` | **PASS** (HTTP `200`) |
 | Backend Docs (Render) | `https://echobreak-sarvam.onrender.com/docs` | **PASS** (HTTP `200`, 937 bytes) |
 | Backend OpenAPI | `https://echobreak-sarvam.onrender.com/openapi.json` | **PASS** (HTTP `200`, v`0.2.0`) |
-| Backend Health | `https://echobreak-sarvam.onrender.com/health` | **PASS** (`bulbul:v4-flash`, `bulbul:v3`) |
+| Backend Health | `https://echobreak-sarvam.onrender.com/health` | **PARTIAL** — initial check returned HTTP `200` (`v0.2.0`, `bulbul:v4-flash`, `bulbul:v3`); follow-up check timed out at 20s (free-tier cold start). |
 | Backend Cases | `https://echobreak-sarvam.onrender.com/api/cases` | **PASS** (19 cases, 11 locales) |
 | Backend Baselines | `https://echobreak-sarvam.onrender.com/api/baselines` | **PASS** (HTTP `200`, `0` baselines) |
 

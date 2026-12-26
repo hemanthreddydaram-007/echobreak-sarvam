@@ -18,6 +18,14 @@ REVIEWER_HISTORY_FILE = DATA_DIR / "reviewer_history.json"
 REVIEWER_EVALUATIONS_FILE = DATA_DIR / "reviewer_evaluations.json"
 
 MAX_HISTORY_ITEMS = 200
+MAX_EVALUATIONS = 500
+
+
+def _safe_csv_cell(val: Any) -> Any:
+    """Neutralize spreadsheet formula injection while keeping numeric values intact."""
+    if isinstance(val, str) and val and val[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{val}"
+    return val
 
 _lock = threading.Lock()
 
@@ -135,6 +143,8 @@ def save_evaluation(payload: Dict[str, Any], scope: Scope = "reviewer") -> Dict[
     with _lock:
         items = _read_json_list(path)
         items.insert(0, entry)
+        if len(items) > MAX_EVALUATIONS:
+            items = items[:MAX_EVALUATIONS]
         _write_json_list(path, items)
     return entry
 
@@ -197,29 +207,32 @@ def test_run_to_csv(
         audio_meta = r.get("audio_metadata") or {}
         writer.writerow(
             [
-                scope,
-                verification_label,
-                run.get("test_id", ""),
-                run.get("timestamp", ""),
-                run.get("run_type", ""),
-                r.get("model") or run.get("model", ""),
-                r.get("model_tier") or run.get("model_tier", ""),
-                run.get("language", ""),
-                r.get("speaker") or run.get("speaker", ""),
-                run.get("pace", ""),
-                run.get("enable_preprocessing", ""),
-                r.get("round") or r.get("run", ""),
-                r.get("input") or run.get("original", ""),
-                r.get("heard", ""),
-                r.get("wer", ""),
-                r.get("cer", ""),
-                r.get("latency_ms", ""),
-                r.get("stt_latency_ms", ""),
-                r.get("tts_request_id", ""),
-                r.get("stt_request_id", ""),
-                audio_meta.get("duration_seconds", ""),
-                json.dumps(r.get("error_summary") or {}, ensure_ascii=False),
-                eval_count,
+                _safe_csv_cell(cell)
+                for cell in (
+                    scope,
+                    verification_label,
+                    run.get("test_id", ""),
+                    run.get("timestamp", ""),
+                    run.get("run_type", ""),
+                    r.get("model") or run.get("model", ""),
+                    r.get("model_tier") or run.get("model_tier", ""),
+                    run.get("language", ""),
+                    r.get("speaker") or run.get("speaker", ""),
+                    run.get("pace", ""),
+                    run.get("enable_preprocessing", ""),
+                    r.get("round") or r.get("run", ""),
+                    r.get("input") or run.get("original", ""),
+                    r.get("heard", ""),
+                    r.get("wer", ""),
+                    r.get("cer", ""),
+                    r.get("latency_ms", ""),
+                    r.get("stt_latency_ms", ""),
+                    r.get("tts_request_id", ""),
+                    r.get("stt_request_id", ""),
+                    audio_meta.get("duration_seconds", ""),
+                    json.dumps(r.get("error_summary") or {}, ensure_ascii=False),
+                    eval_count,
+                )
             ]
         )
     return buf.getvalue()

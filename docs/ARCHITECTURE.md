@@ -54,15 +54,22 @@ flowchart TB
 | `GET /api/baselines` | List saved human baselines |
 | `POST /api/analyze` | `sarvam-105b` automated drift diagnosis (constrained to real EchoBreak controls) |
 | `POST /api/translate` | `mayura:v1` prompt translation and Round-N English back-translation (`max_length=1000`) |
-| `GET /api/history` / `/{test_id}` / `DELETE` | Persistent test run history (base64 audio stripped from compact history index) |
-| `GET /api/evaluations` / `POST` | Human evaluations stored separately from automated findings |
-| `GET /api/export/{test_id}?format=json\|csv\|markdown` | Downloadable evidence reports |
+| `POST /api/cache/prune` | Prune expired/overflow cache entries (requires `Authorization: Bearer`) |
+| `GET /api/demo/history` / `/{test_id}` | Public demo history (isolated `demo_history.json`, `X-EchoBreak-Demo-Mode: true`) |
+| `GET /api/demo/evaluations` / `POST` | Public demo evaluations (isolated `demo_evaluations.json`, always unverified) |
+| `GET /api/demo/export/{test_id}?format=json\|csv\|markdown` | Unverified public demo export |
+| `GET /api/history` / `/{test_id}` / `DELETE` | Protected reviewer history (`reviewer_history.json`, `Authorization: Bearer` only) |
+| `GET /api/evaluations` / `POST` | Protected reviewer evaluations (`reviewer_evaluations.json`, `Authorization: Bearer` only) |
+| `GET /api/export/{test_id}?format=json\|csv\|markdown` | Protected reviewer export (`Authorization: Bearer` only) |
 
 ## Security & Reliability Controls
 
-- **Zero secret leakage:** `SARVAM_API_KEY` exists only in backend environment; error messages redact the key value before returning sanitized responses.
-- **Strict CORS:** Controlled via `ALLOWED_ORIGINS` (no wildcard with credentials).
-- **Proxy-aware rate limiting:** Parses `X-Forwarded-For` cleanly for Render deployments.
-- **Input validation:** Pydantic enforces allowed locales, allowed configured models, text length caps, and audio upload extensions.
+- **Zero secret leakage:** `SARVAM_API_KEY` and `ADMIN_API_TOKEN` exist only in backend environment; `sanitize_error_message` redacts both before returning sanitized errors.
+- **Strict Bearer-only auth:** Protected reviewer endpoints accept **exclusively** `Authorization: Bearer <ADMIN_API_TOKEN>` using UTF-8 constant-time `hmac.compare_digest`. Legacy `X-EchoBreak-Token` fallback is removed.
+- **Storage isolation:** Public demo (`demo_*.json`) and protected reviewer (`reviewer_*.json`) stores are physically separated; demo cannot read, export, evaluate, or delete reviewer records.
+- **Honest identity semantics:** A shared admin token sets `access_authenticated: true`, while `reviewer_identity_verified: false` and `reviewer_verified: false` remain honest until individual identity auth is implemented.
+- **Strict CORS:** Controlled via `ALLOWED_ORIGINS` (`["Content-Type", "Authorization"]`).
+- **Trusted-proxy rate limiting:** `TRUSTED_PROXY_COUNT` defaults to `0` (ignores `X-Forwarded-For`); set to `1` on Render to parse the rightmost hop with `ipaddress` validation.
+- **Cache retention:** `CACHE_TTL_SECONDS=86400` and `CACHE_MAX_ENTRIES=100` with `threading.Lock`-protected pruning.
 - **Temp-file cleanup:** Audio uploads for STT are written to temporary files and removed in a `finally` block.
 - **Zero-credit caching:** SHA-256 disk cache prevents burning hackathon credits on repeated demo runs.

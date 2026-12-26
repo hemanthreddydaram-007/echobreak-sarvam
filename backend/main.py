@@ -101,7 +101,7 @@ def _has_valid_admin_token(request: Request) -> bool:
     provided = _extract_provided_token(request)
     if not provided:
         return False
-    return hmac.compare_digest(provided, configured)
+    return hmac.compare_digest(provided.encode("utf-8"), configured.encode("utf-8"))
 
 
 def _resolve_auth_context(request: Request) -> Dict[str, Any]:
@@ -929,8 +929,10 @@ async def human_baseline(
             detail=f"Unsupported audio format '{suffix}'. Allowed: {', '.join(sorted(ALLOWED_AUDIO_EXTENSIONS))}",
         )
 
+    if save:
+        require_reviewer_access(request)
     enforce_rate_limit(request)
-    audio_bytes = await audio.read()
+    audio_bytes = await audio.read(MAX_AUDIO_BYTES + 1)
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Uploaded audio file is empty.")
     if len(audio_bytes) > MAX_AUDIO_BYTES:
@@ -1088,8 +1090,10 @@ def get_demo_evaluations(
 @app.post("/api/demo/evaluations")
 def create_demo_evaluation(
     req: HumanEvaluationRequest,
+    request: Request,
     auth: Dict[str, Any] = Depends(require_demo_access),
 ):
+    enforce_rate_limit(request)
     if not get_test_run(req.test_id, scope="demo"):
         raise HTTPException(status_code=404, detail=f"Demo test_id '{req.test_id}' not found in demo history.")
     payload = req.model_dump()

@@ -129,9 +129,9 @@ def categorize_error(
             return {
                 "category": "currency_format",
                 "category_label": CATEGORY_LABELS["currency_format"],
-                "severity": "info",
-                "is_harmless_candidate": True,
-                "explanation": "Numeric currency amount appears expanded into spoken words (verify exact value by listening).",
+                "severity": "warning",
+                "is_harmless_candidate": False,
+                "explanation": "Numeric currency amount was expanded into words; numeric equivalence is not automatically verified, so confirm exact value by listening.",
                 "base_type": base_type,
             }
 

@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import threading
 import time
 from collections import defaultdict, deque
 from pathlib import Path
@@ -11,6 +12,7 @@ CACHE_DIR.mkdir(exist_ok=True)
 
 DEFAULT_CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "86400"))  # 24h
 DEFAULT_CACHE_MAX_ENTRIES = int(os.getenv("CACHE_MAX_ENTRIES", "100"))
+_cache_lock = threading.Lock()
 
 
 def make_cache_key(namespace: str, payload: Dict[str, Any]) -> str:
@@ -28,6 +30,13 @@ def _is_expired(path: Path, ttl_seconds: int) -> bool:
         return True
 
 
+def _safe_mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
 def prune_cache(
     ttl_seconds: Optional[int] = None,
     max_entries: Optional[int] = None,
@@ -38,29 +47,30 @@ def prune_cache(
     removed_expired = 0
     removed_overflow = 0
 
-    files = sorted(
-        (p for p in CACHE_DIR.glob("*.json") if p.is_file()),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
-    active = []
-    for p in files:
-        if _is_expired(p, ttl):
-            try:
-                p.unlink(missing_ok=True)
-                removed_expired += 1
-            except OSError:
-                pass
-        else:
-            active.append(p)
+    with _cache_lock:
+        files = sorted(
+            (p for p in CACHE_DIR.glob("*.json") if p.is_file()),
+            key=_safe_mtime,
+            reverse=True,
+        )
+        active = []
+        for p in files:
+            if _is_expired(p, ttl):
+                try:
+                    p.unlink(missing_ok=True)
+                    removed_expired += 1
+                except OSError:
+                    pass
+            else:
+                active.append(p)
 
-    if cap >= 0 and len(active) > cap:
-        for p in active[cap:]:
-            try:
-                p.unlink(missing_ok=True)
-                removed_overflow += 1
-            except OSError:
-                pass
+        if cap >= 0 and len(active) > cap:
+            for p in active[cap:]:
+                try:
+                    p.unlink(missing_ok=True)
+                    removed_overflow += 1
+                except OSError:
+                    pass
 
     return {
         "removed_expired": removed_expired,
@@ -90,23 +100,25 @@ def get_cache_stats() -> Dict[str, Any]:
 def get_cached(key: str, ttl_seconds: Optional[int] = None) -> Optional[Dict[str, Any]]:
     ttl = DEFAULT_CACHE_TTL_SECONDS if ttl_seconds is None else ttl_seconds
     path = CACHE_DIR / f"{key}.json"
-    if not path.exists():
-        return None
-    if _is_expired(path, ttl):
+    with _cache_lock:
+        if not path.exists():
+            return None
+        if _is_expired(path, ttl):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            return None
         try:
-            path.unlink(missing_ok=True)
-        except OSError:
-            pass
-        return None
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return None
+            return json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
 
 
 def set_cached(key: str, data: Dict[str, Any]) -> None:
     path = CACHE_DIR / f"{key}.json"
-    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    with _cache_lock:
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     prune_cache()
 
 
@@ -115,13 +127,23 @@ class SlidingWindowRateLimiter:
         self.max_requests = max_requests
         self.window_seconds = window_seconds
         self._hits: Dict[str, Deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
 
     def check(self, client_id: str) -> bool:
         now = time.time()
-        q = self._hits[client_id]
-        while q and (now - q[0]) > self.window_seconds:
-            q.popleft()
-        if len(q) >= self.max_requests:
-            return False
-        q.append(now)
-        return True
+        with self._lock:
+            q = self._hits[client_id]
+            while q and (now - q[0]) > self.window_seconds:
+                q.popleft()
+            if len(q) >= self.max_requests:
+                return False
+            q.append(now)
+            # Opportunistically evict stale IP keys to bound memory usage
+            if len(self._hits) > 1000:
+                stale = [
+                    cid for cid, hits in self._hits.items()
+                    if not hits or (now - hits[-1]) > self.window_seconds
+                ]
+                for cid in stale:
+                    self._hits.pop(cid, None)
+            return True

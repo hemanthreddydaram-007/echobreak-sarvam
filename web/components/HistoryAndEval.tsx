@@ -45,6 +45,7 @@ export function HistoryAndEval({
   const [comment, setComment] = useState<string>("");
   const [savingEval, setSavingEval] = useState<boolean>(false);
   const [evalMessage, setEvalMessage] = useState<string | null>(null);
+  const [evalIsError, setEvalIsError] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
 
   const filteredHistory = history.filter(
@@ -54,11 +55,13 @@ export function HistoryAndEval({
   const handleSaveEval = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTestId) {
+      setEvalIsError(true);
       setEvalMessage("Select a recorded test run first.");
       return;
     }
     setSavingEval(true);
     setEvalMessage(null);
+    setEvalIsError(false);
     try {
       await onSubmitEval({
         test_id: selectedTestId,
@@ -72,8 +75,10 @@ export function HistoryAndEval({
       });
       setComment("");
       setErrorRef("");
+      setEvalIsError(false);
       setEvalMessage("Human evaluation saved separately from automated findings.");
     } catch (err) {
+      setEvalIsError(true);
       setEvalMessage(err instanceof Error ? err.message : "Failed to save evaluation.");
     } finally {
       setSavingEval(false);
@@ -82,9 +87,20 @@ export function HistoryAndEval({
 
   const handleCopyMarkdown = async () => {
     if (!bugReportMarkdown) return;
-    await navigator.clipboard.writeText(bugReportMarkdown);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(bugReportMarkdown);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setEvalIsError(true);
+      setEvalMessage("Clipboard copy failed; select and copy the Markdown manually.");
+    }
+  };
+
+  const formatUtcTimestamp = (raw: string): string => {
+    const dt = new Date(raw);
+    if (Number.isNaN(dt.getTime())) return raw || "—";
+    return dt.toISOString().replace("T", " ").slice(0, 19);
   };
 
   return (
@@ -155,7 +171,7 @@ export function HistoryAndEval({
                       </td>
                       <td className="px-4 py-3">{item.model}</td>
                       <td className="px-4 py-3 font-mono text-[11px] text-slate-400">
-                        {new Date(item.timestamp).toISOString().replace("T", " ").slice(0, 19)}
+                        {formatUtcTimestamp(item.timestamp)}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1.5">
@@ -323,7 +339,14 @@ export function HistoryAndEval({
             {savingEval ? "Saving..." : "Save Human Evaluation"}
           </button>
 
-          {evalMessage && <p className="text-xs text-emerald-300">{evalMessage}</p>}
+          {evalMessage && (
+            <p
+              role={evalIsError ? "alert" : "status"}
+              className={`text-xs ${evalIsError ? "text-red-300" : "text-emerald-300"}`}
+            >
+              {evalMessage}
+            </p>
+          )}
         </form>
 
         <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-5">

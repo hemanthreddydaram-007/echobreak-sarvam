@@ -187,9 +187,10 @@ def get_system_status() -> Dict[str, Any]:
 
 def sanitize_error_message(exc: Exception) -> str:
     msg = str(exc)
-    api_key = os.getenv("SARVAM_API_KEY", "").strip()
-    if api_key and api_key in msg:
-        msg = msg.replace(api_key, "[REDACTED]")
+    for secret_env in ("SARVAM_API_KEY", "ADMIN_API_TOKEN"):
+        secret_val = os.getenv(secret_env, "").strip()
+        if secret_val and secret_val in msg:
+            msg = msg.replace(secret_val, "[REDACTED]")
     if len(msg) > 260:
         msg = msg[:257] + "..."
     return msg
@@ -231,8 +232,12 @@ def run_tts(
     )
     latency_ms = round((time.perf_counter() - start) * 1000, 1)
 
+    audios = getattr(response, "audios", None) or []
+    if not audios:
+        raise RuntimeError("Sarvam TTS returned an empty audio list.")
+
     return {
-        "audio_base64": response.audios[0],
+        "audio_base64": audios[0],
         "latency_ms": latency_ms,
         "model": chosen_model,
         "model_tier": model_info["tier"],

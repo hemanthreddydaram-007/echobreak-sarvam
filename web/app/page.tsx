@@ -86,6 +86,7 @@ export default function HomePage() {
   const [adminToken, setAdminToken] = useState<string>("");
   const [tokenInput, setTokenInput] = useState<string>("");
   const [authStatusMsg, setAuthStatusMsg] = useState<string | null>(null);
+  const [authIsError, setAuthIsError] = useState<boolean>(false);
   const [unlocking, setUnlocking] = useState<boolean>(false);
 
   const [selectedCaseId, setSelectedCaseId] = useState<string>("");
@@ -161,11 +162,13 @@ export default function HomePage() {
   const handleUnlockReviewer = async () => {
     const candidate = tokenInput.trim();
     if (!candidate) {
+      setAuthIsError(true);
       setAuthStatusMsg("Enter ADMIN_API_TOKEN to unlock reviewer mode.");
       return;
     }
     setUnlocking(true);
     setAuthStatusMsg(null);
+    setAuthIsError(false);
     setError(null);
     try {
       const items = await fetchHistory(50, "reviewer", candidate);
@@ -176,12 +179,14 @@ export default function HomePage() {
       setHistory(items);
       setEvaluations(evals);
       setSelectedTestId(items[0]?.test_id || "");
+      setAuthIsError(false);
       setAuthStatusMsg(
         "Reviewer access unlocked (in-memory only; refreshing clears token). Shared token proves access, not individual identity."
       );
     } catch (err) {
       setAdminToken("");
       setAccessMode("demo");
+      setAuthIsError(true);
       setAuthStatusMsg(
         err instanceof Error ? err.message : "Authentication rejected (401/403)."
       );
@@ -195,6 +200,7 @@ export default function HomePage() {
     setTokenInput("");
     setAccessMode("demo");
     setSelectedTestId("");
+    setAuthIsError(false);
     setAuthStatusMsg("Token cleared. Switched back to PUBLIC DEMO — UNVERIFIED DATA.");
     void refreshHistoryAndEvals("demo", "");
   };
@@ -227,6 +233,10 @@ export default function HomePage() {
           setPace(hero.pace);
           setEnablePreprocessing(hero.enable_preprocessing);
           setText(hero.text);
+          const defaultSpeakers = (data.speakers || {})["bulbul:v4-flash"] || [];
+          if (hero.speaker && defaultSpeakers.includes(hero.speaker)) {
+            setSpeaker(hero.speaker);
+          }
         }
       })
       .catch((err: Error) => setError(err.message))
@@ -294,6 +304,7 @@ export default function HomePage() {
 
   const handleRunLoop = async () => {
     setError(null);
+    setWarnings([]);
     setDiagnosis("");
     setBackTranslation(null);
     setBackTranslateError(null);
@@ -567,12 +578,25 @@ export default function HomePage() {
                 ? "Uses isolated demo storage only. Demo evaluations are unverified and cannot read, export, or delete reviewer records."
                 : "Token is kept in memory only (cleared on page refresh). Never stored in localStorage or URLs."}
             </div>
-            {authStatusMsg && <div className="mt-1 text-[11px] text-white">{authStatusMsg}</div>}
+            {authStatusMsg && (
+              <div
+                role={authIsError ? "alert" : "status"}
+                className={`mt-1 text-[11px] ${authIsError ? "text-red-300" : "text-emerald-200"}`}
+              >
+                {authStatusMsg}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {accessMode === "demo" ? (
-              <>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleUnlockReviewer();
+                }}
+                className="flex flex-wrap items-center gap-2"
+              >
                 <input
                   type="password"
                   value={tokenInput}
@@ -583,14 +607,13 @@ export default function HomePage() {
                   className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white"
                 />
                 <button
-                  type="button"
-                  onClick={() => void handleUnlockReviewer()}
+                  type="submit"
                   disabled={unlocking}
                   className="rounded-md bg-sky-500/20 px-2.5 py-1 text-xs font-medium text-sky-200 ring-1 ring-sky-500/40 hover:bg-sky-500/30 disabled:opacity-50"
                 >
                   {unlocking ? "Checking..." : "Unlock Reviewer Mode"}
                 </button>
-              </>
+              </form>
             ) : (
               <button
                 type="button"
@@ -612,6 +635,7 @@ export default function HomePage() {
             <button
               key={t.id}
               type="button"
+              aria-current={activeTab === t.id ? "page" : undefined}
               onClick={() => setActiveTab(t.id)}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                 activeTab === t.id
@@ -631,7 +655,10 @@ export default function HomePage() {
         )}
 
         {error && (
-          <div className="mb-6 rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">
+          <div
+            role="alert"
+            className="mb-6 rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200"
+          >
             {error}
           </div>
         )}
@@ -643,7 +670,9 @@ export default function HomePage() {
               <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
                 <div className="text-xs text-slate-400">Recorded Test Runs</div>
                 <div className="mt-1 text-2xl font-bold text-white">{history.length}</div>
-                <div className="mt-1 text-[11px] text-slate-500">Live from /api/history</div>
+                <div className="mt-1 text-[11px] text-slate-400">
+                  Live from {accessMode === "reviewer" ? "/api/history" : "/api/demo/history"}
+                </div>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
                 <div className="text-xs text-slate-400">Locale Coverage</div>
@@ -663,7 +692,11 @@ export default function HomePage() {
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
                 <div className="text-xs text-slate-400">Beta Preview Model</div>
-                <div className="mt-1 text-lg font-bold text-amber-300">
+                <div
+                  className={`mt-1 text-lg font-bold ${
+                    statusData?.preview_tts_configured ? "text-sky-300" : "text-amber-300"
+                  }`}
+                >
                   {statusData?.preview_tts_configured ? "CONFIGURED" : "BLOCKED"}
                 </div>
                 <div className="mt-1 text-[11px] text-slate-500">
@@ -857,6 +890,7 @@ export default function HomePage() {
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 <span className="text-slate-400">Mayura:</span>
                 <select
+                  aria-label="Mayura translation mode"
                   value={translateMode}
                   onChange={(e) => setTranslateMode(e.target.value)}
                   className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
@@ -867,6 +901,7 @@ export default function HomePage() {
                 </select>
                 {language !== "en-IN" && (
                   <select
+                    aria-label="Mayura output script"
                     value={translateScript}
                     onChange={(e) => setTranslateScript(e.target.value)}
                     className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
@@ -889,10 +924,14 @@ export default function HomePage() {
             <div className="mt-4 flex flex-col gap-3 sm:flex-row">
               <textarea
                 rows={2}
+                aria-label="Prompt text to stress-test"
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setSelectedCaseId("");
+                }}
                 placeholder="Enter text to stress-test (or translate from English using Mayura)..."
-                className="flex-1 rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-white focus:border-orange-500 focus:outline-none"
+                className="flex-1 rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-white focus:border-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
               />
               {activeTab === "compare" ? (
                 <button
@@ -908,7 +947,7 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={handleRunLoop}
-                    disabled={loading || !text.trim()}
+                    disabled={loading || verifyingBug || translating || !text.trim()}
                     className="rounded-lg bg-orange-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-orange-400 disabled:opacity-50"
                   >
                     {loading ? "Running..." : "Run Drift Loop"}
@@ -916,7 +955,7 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={handleVerifyBug}
-                    disabled={verifyingBug || !text.trim()}
+                    disabled={verifyingBug || loading || translating || !text.trim()}
                     className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-4 py-3 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:opacity-50"
                   >
                     {verifyingBug ? "Verifying 3x..." : "Verify Flakiness (3x)"}
@@ -940,7 +979,7 @@ export default function HomePage() {
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
               <section className="space-y-4 lg:col-span-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
                     Round-by-Round Drift &amp; Audio
                   </h2>
@@ -1135,6 +1174,13 @@ export default function HomePage() {
               </div>
             ) : (
               <>
+                {compareResult.warnings && compareResult.warnings.length > 0 && (
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-4 py-2.5 text-xs text-amber-200">
+                    {compareResult.warnings.map((w, i) => (
+                      <div key={i}>&bull; {w}</div>
+                    ))}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
                     <div className="text-xs text-slate-400">WER Delta (Cand &minus; Base)</div>

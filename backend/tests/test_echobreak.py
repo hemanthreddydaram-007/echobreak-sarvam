@@ -68,6 +68,12 @@ class DriftEvalTests(unittest.TestCase):
         self.assertEqual(res["category"], "currency_format")
         self.assertTrue(res["is_harmless_candidate"])
 
+    def test_currency_word_expansion_requires_listening_verification(self):
+        res = categorize_error("replace", "rs 400", "five hundred rupees")
+        self.assertEqual(res["category"], "currency_format")
+        self.assertEqual(res["severity"], "warning")
+        self.assertFalse(res["is_harmless_candidate"])
+
     def test_number_change_is_critical(self):
         res = categorize_error("replace", "651209", "651299")
         self.assertEqual(res["category"], "number_or_date_change")
@@ -122,6 +128,12 @@ class ApiIntegrationTests(IsolatedStoreMixin, unittest.TestCase):
             os.environ,
             {"SARVAM_API_KEY": "super-secret-value-123", "ADMIN_API_TOKEN": "admin-secret-xyz"},
         ):
+            h = self.client.get("/health")
+            self.assertEqual(h.status_code, 200)
+            self.assertEqual(h.json()["version"], "0.3.0")
+            self.assertNotIn("super-secret-value-123", h.text)
+            self.assertNotIn("admin-secret-xyz", h.text)
+
             r = self.client.get("/api/status")
             self.assertEqual(r.status_code, 200)
             self.assertNotIn("super-secret-value-123", r.text)
@@ -433,6 +445,44 @@ class AccessControlAndIsolationTests(IsolatedStoreMixin, unittest.TestCase):
             self.assertTrue(ok.json()["access_authenticated"])
             self.assertFalse(ok.json()["reviewer_identity_verified"])
 
+    def test_non_ascii_bearer_token_returns_401_not_500(self):
+        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "top-secret-admin-tok"}):
+            # TestClient encodes latin-1; verify helper directly with non-ASCII UTF-8 bytes
+            from types import SimpleNamespace
+
+            req = SimpleNamespace(headers={"authorization": "Bearer tökén-नमस्ते"})
+            self.assertFalse(api_main._has_valid_admin_token(req))
+
+    def test_baseline_save_requires_reviewer_auth(self):
+        with patch.dict(os.environ, {"ADMIN_API_TOKEN": "top-secret-admin-tok"}):
+            r = self.client.post(
+                "/api/baseline",
+                data={"text": "hello", "language": "en-IN", "save": "true"},
+                files={"audio": ("test.wav", b"RIFFdemo", "audio/wav")},
+            )
+            self.assertEqual(r.status_code, 401)
+
+    def test_csv_export_neutralizes_formula_injection(self):
+        csv_text = history_store.test_run_to_csv(
+            {
+                "test_id": "csv-test-1",
+                "timestamp": "2026-12-26T00:00:00+00:00",
+                "run_type": "telephone",
+                "original": "=HYPERLINK(\"http://evil\")",
+                "rounds": [
+                    {
+                        "round": 1,
+                        "input": "=SUM(A1:A2)",
+                        "heard": "+CMD|' /C calc'!A0",
+                    }
+                ],
+            },
+            [],
+            scope="demo",
+        )
+        self.assertIn("'=SUM(A1:A2)", csv_text)
+        self.assertIn("'+CMD", csv_text)
+
 
 class ProxyAndRateLimitTests(unittest.TestCase):
     def _make_req(self, client_host: str, xff: str = ""):
@@ -500,6 +550,28 @@ class CacheRetentionTests(unittest.TestCase):
         res = cache_store.prune_cache(ttl_seconds=3600, max_entries=2)
         self.assertEqual(res["removed_overflow"], 3)
         self.assertEqual(res["remaining"], 2)
+
+    def test_sanitize_error_message_redacts_both_secrets(self):
+        import sarvam_adapter
+
+        with patch.dict(
+            os.environ,
+            {"SARVAM_API_KEY": "sarvam-key-secret-99", "ADMIN_API_TOKEN": "admin-tok-secret-88"},
+        ):
+            msg = sarvam_adapter.sanitize_error_message(
+                RuntimeError("boom sarvam-key-secret-99 and admin-tok-secret-88")
+            )
+            self.assertNotIn("sarvam-key-secret-99", msg)
+            self.assertNotIn("admin-tok-secret-88", msg)
+            self.assertIn("[REDACTED]", msg)
+
+    def test_rate_limiter_stale_ip_eviction_is_thread_safe(self):
+        limiter = cache_store.SlidingWindowRateLimiter(max_requests=2, window_seconds=1)
+        old = time.time() - 5
+        for i in range(1001):
+            limiter._hits[f"10.0.{i // 250}.{i % 250}"].append(old)
+        self.assertTrue(limiter.check("203.0.113.99"))
+        self.assertLessEqual(len(limiter._hits), 2)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@
    - Running live Sarvam TTS/STT/Translate/LLM tests locally requires setting `SARVAM_API_KEY` in `backend/.env`.
 
 3. **Ephemeral Persistence on Render Free Tier:**
-   - `backend/data/history.json`, `backend/data/evaluations.json`, and `backend/cache/` live on local disk. On Render's free tier, service restarts/redeploys reset local disk files unless backed by a persistent disk or external database.
+   - `backend/data/demo_history.json`, `backend/data/demo_evaluations.json`, `backend/data/reviewer_history.json`, `backend/data/reviewer_evaluations.json`, and `backend/cache/` live on local disk. On Render's free tier, service restarts/redeploys reset local disk files unless backed by a persistent disk or external database.
 
 4. **Incomplete Multilingual Live Verification:**
    - 19 presets exist across 11 locales, but not all 11 locales have recorded live pass evidence yet in this repository.
@@ -33,13 +33,13 @@
 
 10. **Audio & Test-Data Retention Policy:**
     - `backend/cache/*.json` stores SHA-256 keyed base64 WAV audio to conserve credits; entries expire automatically via `CACHE_TTL_SECONDS` (default `86400s` = 24h) and are capped by `CACHE_MAX_ENTRIES` (default `100`).
-    - `backend/history_store.py` strips base64 `audio` blobs before writing `backend/data/history.json`.
+    - `backend/history_store.py` strips base64 `audio` blobs before writing `demo_history.json` and `reviewer_history.json`.
     - `backend/sarvam_adapter.py` writes uploaded STT bytes to a temporary file and deletes it immediately in `finally`.
     - `backend/baselines.json` stores text/metrics/request IDs only (no base64 audio).
-    - Do not commit `backend/cache/`, `backend/data/history.json`, or `backend/data/evaluations.json` (all gitignored).
+    - Do not commit `backend/cache/` or `backend/data/*.json` (all gitignored).
 
 11. **Trusted Proxy Handling:**
     - `TRUSTED_PROXY_COUNT` defaults to `0` (ignores `X-Forwarded-For` completely). On Render (`render.yaml`), `TRUSTED_PROXY_COUNT=1` parses the rightmost trusted hop and validates IP syntax to prevent spoofing.
 
 12. **CI Workflow Status:**
-    - `.github/workflows/ci.yml` is configured for backend `unittest` and frontend `tsc --noEmit` + `next build`, but has **not yet been reported as passed** until an actual GitHub Actions run completes.
+    - `.github/workflows/ci.yml` runs backend `unittest` and frontend `tsc --noEmit` + `next build`. Run `51902937627` on commit `73d78a2` completed with `success` on both jobs (https://github.com/hemanthreddydaram-007/echobreak-sarvam/actions/runs/51902937627). Check the latest run after each subsequent push.

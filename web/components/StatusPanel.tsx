@@ -37,7 +37,10 @@ export function StatusPanel({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+        <div
+          role="alert"
+          className="rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200"
+        >
           {error}
         </div>
       )}
@@ -152,10 +155,11 @@ export function StatusPanel({
                 {accessMode === "reviewer" && onPruneCache && (
                   <button
                     type="button"
+                    disabled={loading}
                     onClick={() => void onPruneCache()}
-                    className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800"
+                    className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50"
                   >
-                    Prune Expired Cache
+                    {loading ? "Working..." : "Prune Expired Cache"}
                   </button>
                 )}
               </div>
