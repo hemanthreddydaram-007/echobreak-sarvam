@@ -4,13 +4,23 @@
 
 Built for the **Sarvam End Hackathon — Special Track (Beta Testing)**.
 
-> **Current branch status (`feature/echobreak-v0.3-beta-testing`):** EchoBreak `v0.3.0` offline engineering is complete (**59/59** mocked backend tests passing, clean-room `requirements.lock` verified, frontend build verified earlier). **Live production deployments on Render and Vercel currently still serve `main` (`v0.2.0`).** See [Validation Status](#16-validation-status-and-truthful-evidence) before relying on any live claim.
+> **Current branch status (rebasing Milestone 4 onto `v0.3.0`):** EchoBreak `v0.3.0` offline engineering is combined with **Milestone 4** (`sarvam-prism` calibrated severity gate via `POST /api/prism` + dedicated **3-Run Flakiness Verifier** UI in `web/components/BugVerifier.tsx`). **Live production deployments on Render and Vercel currently still serve `main` (`v0.2.0`).** See [Validation Status](#16-validation-status-and-truthful-evidence) before relying on any live claim.
+
+## Sarvam Products Integrated (5)
+
+| Product | Model / Endpoint | Role in EchoBreak |
+| :--- | :--- | :--- |
+| **Bulbul (TTS)** | `bulbul:v4-flash`, `bulbul:v3` | Multi-round speech synthesis with speaker, pace (0.5x–2.0x), and preprocessing toggles |
+| **Saaras (STT)** | `saaras:v4` (`codemix`) | Transcription with word-level timestamps powering clickable audio jump chips |
+| **Mayura (Translate)** | `mayura:v1` | One-click prompt translation into 10 Indian languages (native or Romanised) + automatic English back-translation of Round N |
+| **Sarvam Prism (Decisions)** | `sarvam-prism` (`POST /api/prism`) | Calibrated System-1 severity gate scoring `critical_fact_loss`, `pronoun_or_role_flip`, `failure_category`, and severity alongside 105B |
+| **Sarvam 105B (LLM)** | `sarvam-105b` | Automated drift diagnosis separating real dropouts/mutations from harmless script flips |
 
 ---
 
 ## 1. Hackathon and Project Overview
 
-EchoBreak evaluates how Sarvam AI speech and language models behave under repeated **TTS → STT telephone loops** across Indian languages, code-mixed utterances, numbers, currency, PNR/OTP codes, dates, acronyms, and time markers.
+EchoBreak evaluates how Sarvam AI speech and language models behave under repeated **TTS → STT telephone loops** across Indian languages, code-mixed utterances, numbers, currency, PNR/OTP codes, dates, acronyms, and time markers. It pairs deterministic drift rules with a **Sarvam Prism** calibrated System-1 severity gate (`POST /api/prism`), **Sarvam 105B** explanations, **Mayura** back-translations, and a **3-Run Flakiness Verifier** UI (`web/components/BugVerifier.tsx`) with Markdown copy/download export.
 
 It separates **public demo runs** (isolated, unverified) from **protected reviewer runs** (Bearer-authenticated), keeps deterministic WER/CER metrics separate from auxiliary LLM explanations and human judgments, and exports reproducible JSON, CSV, and Markdown reports.
 
@@ -25,6 +35,8 @@ Single-shot speech tests hide compounding errors that appear when synthesized au
 - **9-category drift detection** with Unicode NFC normalization, Indic matra preservation, cross-script pronoun checks, attached time markers (`7pm`/`7:15am`), and currency word-expansion warnings.
 - **Public Demo vs Protected Reviewer isolation** with separate `demo_*.json` and `reviewer_*.json` stores, exclusive `Authorization: Bearer <ADMIN_API_TOKEN>` auth, and honest identity flags (`reviewer_identity_verified: false`, `reviewer_verified: false`).
 - **Hardened backend**: fail-closed SDK timeout, shared `redact_text()` for HTTP responses and server logs (`format_redacted_exception()`), proxy-aware rate limiting, disk cache TTL/max-entry pruning, and formula-safe CSV exports.
+- **Sarvam Prism calibrated severity gate (`POST /api/prism`)** scoring `critical_fact_loss`, `pronoun_or_role_flip`, `failure_category`, and 5-level `severity` alongside Sarvam 105B (with dedicated `"prism"` disk cache namespace).
+- **3-Run Flakiness Verifier UI (`web/components/BugVerifier.tsx`)** showing `voice_suspect` verdict, recurring-failure consistency ratios & timestamps, per-run audio players, and one-click Copy/Download `.md` bug reports.
 - **Zero-call live validator CLI** (`backend/live_validate.py`) that defaults to dry-run mode unless `--confirm-live` is passed.
 
 ## 4. System Architecture Overview
@@ -36,7 +48,7 @@ flowchart LR
     API["FastAPI Backend (Render)"]
     Cache["Disk Cache (backend/cache/)"]
     Stores["Isolated JSON Stores (demo / reviewer)"]
-    Sarvam["Sarvam AI APIs (Bulbul / Saaras / Mayura / 105B)"]
+    Sarvam["Sarvam AI APIs (Bulbul / Saaras / Mayura / Prism / 105B)"]
 
     Browser --> Web
     Browser -->|"REST JSON / Bearer Auth"| API
@@ -90,7 +102,7 @@ echobreak-sarvam/
 ├── .github/workflows/ci.yml   # Backend unittest + frontend tsc/build CI
 ├── backend/                   # FastAPI API, Sarvam adapter, drift eval, CLI validator, tests
 ├── docs/                      # Architecture, audits, ledgers, protocols, handover docs
-├── web/                       # Next.js 16 frontend (App Router, 7 tabs, 4 components)
+├── web/                       # Next.js 16 frontend (App Router, 8 tabs, 5 components)
 └── render.yaml                # Render deployment configuration
 ```
 
@@ -188,6 +200,7 @@ npm run build
 | Zero-call validator dry-run | **PASS** | `calls_used: 0`, `api_key_configured: true`, `preview_tts_configured: false` |
 | `bulbul:v4-flash` TTS | **VERIFIED LIVE** | 1 authorized call earlier (HTTP `200`, `1659.7 ms`, `7.68s` WAV) |
 | `saaras:v4` STT | **VERIFIED LIVE** | 1 authorized call earlier (HTTP `200`, `692.5 ms`, temp file cleaned) |
+| `sarvam-prism` Decisions | **VERIFIED LIVE** | 1 smoke call on `te_codemix_roman` `7:15 AM → 7:15` (`critical_fact_loss: 0.9613`, `time_or_date_error`, `563.9 ms`, `0` output tokens) |
 | `mayura:v1` / `sarvam-105b` / 2-round loop / D1–D4 | **NOT TESTED** (live) | Offline mocked tests pass; live runs pending budget gate |
 | Official Early Preview (`PREVIEW_TTS_MODEL`) | **BLOCKED** | Official model ID unset |
 | Human baselines (`backend/baselines.json`) | **BLOCKED** | Empty (`[]`) |

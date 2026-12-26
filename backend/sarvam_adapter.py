@@ -205,6 +205,13 @@ def get_system_status() -> Dict[str, Any]:
                 "notes": "1,000 character max input limit.",
             },
             {
+                "name": "Sarvam Prism Decisions",
+                "models": ["sarvam-prism"],
+                "tier": "production",
+                "status": "ready" if api_key_present else "BLOCKED (missing SARVAM_API_KEY)",
+                "notes": "Calibrated System-1 severity gate (no temperature/max_tokens/stream); zero output tokens.",
+            },
+            {
                 "name": "Sarvam 105B LLM",
                 "models": ["sarvam-105b"],
                 "tier": "production",
@@ -360,13 +367,17 @@ def run_stt(
     )
 
 
-def analyze_drift_with_meta(original: str, heard_rounds: List[str]) -> Dict[str, Any]:
+def analyze_drift_with_meta(
+    original: str, heard_rounds: List[str], language: Optional[str] = None
+) -> Dict[str, Any]:
     client = get_client()
     rounds_text = "\n".join(
         f"Round {i + 1}: {text}" for i, text in enumerate(heard_rounds)
     )
+    lang_line = f"Language: {language}\n" if language else ""
     prompt = (
         "You are a speech QA engineer auditing Sarvam Bulbul TTS + Saaras v4 STT.\n"
+        f"{lang_line}"
         f"Original input: {original}\n"
         f"{rounds_text}\n\n"
         "Respond in 3 concise bullets citing the EXACT words from Original vs Rounds (never speak hypothetically):\n"
@@ -394,9 +405,127 @@ def analyze_drift_with_meta(original: str, heard_rounds: List[str]) -> Dict[str,
     }
 
 
-def analyze_drift(original: str, heard_rounds: List[str]) -> str:
-    return analyze_drift_with_meta(original, heard_rounds)["text"]
+def analyze_drift(
+    original: str, heard_rounds: List[str], language: Optional[str] = None
+) -> str:
+    return analyze_drift_with_meta(original, heard_rounds, language=language)["text"]
 
+
+
+def run_prism_gate(
+    original: str, heard_rounds: List[str], language: str = "en-IN"
+) -> Dict[str, Any]:
+    client = get_client()
+    state = {
+        "language": language,
+        "original": original.strip(),
+        "rounds": [
+            {"round": i + 1, "heard": text} for i, text in enumerate(heard_rounds)
+        ],
+    }
+    questions: Dict[str, Any] = {
+        "critical_fact_loss": {
+            "type": "noul",
+            "instructions": (
+                "Compare `original` against every round in `rounds`. "
+                "Did any round drop, omit, or mutate a factual value such as AM/PM, time, date, "
+                "PNR, OTP, order/booking ID, amount/currency, phone number, platform number, "
+                "or negate/reverse the instruction? Ignore harmless script conversion "
+                "(Romanised <-> native Indic script) or currency formatting ('Rs 1,450' <-> '₹1450')."
+            ),
+            "criteria": {
+                "true": "At least one round dropped or changed a time/AM-PM marker, date, number, ID, currency amount, or meaning.",
+                "false": "All factual values, times (including AM/PM), IDs, and meaning are preserved across all rounds.",
+            },
+        },
+        "pronoun_or_role_flip": {
+            "type": "noul",
+            "instructions": (
+                "Compare `original` against every round in `rounds`. "
+                "Did any round flip speaker/listener pronouns or ownership "
+                "(for example 'your'/'mee'/'aapka' <-> 'my'/'naa'/'mera')?"
+            ),
+            "criteria": {
+                "true": "A pronoun or role shifted between speaker and listener in any round.",
+                "false": "Pronouns and roles match `original` across all rounds (including equivalent script/transliteration forms).",
+            },
+        },
+        "failure_category": {
+            "type": "choice",
+            "instructions": (
+                "Pick the single most serious failure present across `rounds` compared to `original`."
+            ),
+            "criteria": {
+                "none": "No error; all rounds match original meaning and facts.",
+                "harmless_script_flip": "Only harmless script conversion, punctuation, or spacing differences.",
+                "time_or_date_error": "Dropped or mutated AM/PM, clock time, or date.",
+                "numeric_or_entity_error": "Dropped or mutated PNR, OTP, ID, amount, phone, or platform number.",
+                "meaning_or_pronoun_flip": "Meaning reversed, negated, or pronoun/role flipped.",
+                "word_drop_or_hallucination": "Other meaningful word dropped, substituted, or hallucinated.",
+            },
+        },
+        "severity": {
+            "type": "score",
+            "instructions": (
+                "Rate the worst user-facing QA severity across `rounds` compared to `original`. "
+                "Dropping AM/PM or corrupting a PNR/OTP/amount is at least 'major'."
+            ),
+            "criteria": ["trivial", "minor", "moderate", "major", "critical"],
+        },
+    }
+
+    start = time.perf_counter()
+    # sarvam-prism rejects temperature, max_tokens, and stream with 422
+    response = client.decisions.create(
+        model="sarvam-prism",
+        state=state,
+        questions=questions,
+    )
+    latency_ms = round((time.perf_counter() - start) * 1000, 1)
+
+    answers = response.answers
+    critical_prob = round(float(answers["critical_fact_loss"].noul), 4)
+    pronoun_prob = round(float(answers["pronoun_or_role_flip"].noul), 4)
+
+    cat_ans = answers["failure_category"]
+    cat_probs = {k: round(float(v), 4) for k, v in (cat_ans.probabilities or {}).items()}
+
+    sev_ans = answers["severity"]
+    sev_legend = dict(sev_ans.legend or {})
+    sev_probs = {k: round(float(v), 4) for k, v in (sev_ans.probabilities or {}).items()}
+    top_sev_key = max(sev_probs, key=sev_probs.get) if sev_probs else str(round(sev_ans.score))
+    sev_label = sev_legend.get(top_sev_key, top_sev_key)
+
+    critical_risk = (
+        critical_prob >= 0.5
+        or pronoun_prob >= 0.5
+        or sev_label in ("major", "critical")
+    )
+
+    usage_obj = getattr(response, "usage", None)
+    return {
+        "model": getattr(response, "model", "sarvam-prism"),
+        "critical_fact_loss": critical_prob,
+        "pronoun_or_role_flip": pronoun_prob,
+        "failure_category": {
+            "choice": cat_ans.choice,
+            "confidence": round(float(cat_ans.confidence), 4),
+            "probabilities": cat_probs,
+        },
+        "severity": {
+            "score": round(float(sev_ans.score), 4),
+            "label": sev_label,
+            "confidence": round(float(sev_ans.confidence), 4),
+            "legend": sev_legend,
+            "probabilities": sev_probs,
+        },
+        "critical_risk": critical_risk,
+        "latency_ms": latency_ms,
+        "usage": {
+            "input_tokens": getattr(usage_obj, "input_tokens", 0) if usage_obj else 0,
+            "output_tokens": getattr(usage_obj, "output_tokens", 0) if usage_obj else 0,
+        },
+    }
 
 def run_translate(
     text: str,

@@ -50,6 +50,7 @@ from sarvam_adapter import (
     get_model_info,
     get_speaker_locale_warning,
     get_system_status,
+    run_prism_gate,
     run_stt,
     run_stt_bytes,
     run_translate,
@@ -279,7 +280,27 @@ class CompareRequest(BaseModel):
 class AnalyzeRequest(BaseModel):
     original: str = Field(..., min_length=1, max_length=500)
     heard: List[str] = Field(..., min_length=1, max_length=5)
+    language: Optional[str] = None
     use_cache: bool = True
+
+    @field_validator("language")
+    @classmethod
+    def check_lang(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        return _validate_language(v)
+
+
+class PrismRequest(BaseModel):
+    original: str = Field(..., min_length=1, max_length=1000)
+    heard: List[str] = Field(..., min_length=1, max_length=10)
+    language: str = "en-IN"
+    use_cache: bool = True
+
+    @field_validator("language")
+    @classmethod
+    def check_lang(cls, v: str) -> str:
+        return _validate_language(v)
 
 
 TRANSLATE_ALLOWED_MODES = ("formal", "modern-colloquial", "classic-colloquial", "code-mixed")
@@ -1053,7 +1074,13 @@ def list_baselines():
 
 @app.post("/api/analyze")
 def analyze(req: AnalyzeRequest, request: Request):
-    cache_key = make_cache_key("analyze", {"original": req.original.strip(), "heard": req.heard})
+    cache_payload: Dict[str, Any] = {
+        "original": req.original.strip(),
+        "heard": req.heard,
+    }
+    if req.language:
+        cache_payload["language"] = req.language
+    cache_key = make_cache_key("analyze", cache_payload)
     if req.use_cache:
         cached = get_cached(cache_key)
         if cached:
@@ -1061,7 +1088,7 @@ def analyze(req: AnalyzeRequest, request: Request):
 
     enforce_rate_limit(request)
     try:
-        meta = analyze_drift_with_meta(req.original, req.heard)
+        meta = analyze_drift_with_meta(req.original, req.heard, language=req.language)
     except Exception as e:
         logger.error("Sarvam 105B analyze failed: %s", format_redacted_exception(e))
         raise HTTPException(status_code=502, detail=f"Sarvam 105B error: {sanitize_error_message(e)}")
@@ -1075,6 +1102,41 @@ def analyze(req: AnalyzeRequest, request: Request):
     set_cached(cache_key, result)
     return {**result, "cached": False}
 
+
+@app.post("/api/prism")
+def prism_gate(req: PrismRequest, request: Request):
+    clean_original = req.original.strip()
+    if not clean_original:
+        raise HTTPException(status_code=400, detail="Original text cannot be empty.")
+
+    cache_key = make_cache_key(
+        "prism",
+        {
+            "original": clean_original,
+            "heard": req.heard,
+            "language": req.language,
+            "model": "sarvam-prism",
+            "v": 1,
+        },
+    )
+    if req.use_cache:
+        cached = get_cached(cache_key)
+        if cached:
+            return {**cached, "cached": True}
+
+    enforce_rate_limit(request)
+    try:
+        result = run_prism_gate(
+            original=clean_original,
+            heard_rounds=req.heard,
+            language=req.language,
+        )
+    except Exception as e:
+        logger.error("Sarvam Prism failed: %s", format_redacted_exception(e))
+        raise HTTPException(status_code=502, detail=f"Sarvam Prism error: {sanitize_error_message(e)}")
+
+    set_cached(cache_key, result)
+    return {**result, "cached": False}
 
 @app.post("/api/translate")
 def translate_text(req: TranslateRequest, request: Request):

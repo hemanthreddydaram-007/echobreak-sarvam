@@ -118,6 +118,9 @@ export interface RoundResult {
   stt_latency_ms: number;
   wer: number;
   cer: number;
+  skipped?: string[];
+  changed?: string[];
+  extra?: string[];
   errors: DriftError[];
   error_summary?: Record<string, number>;
   harmless_candidate_count?: number;
@@ -390,17 +393,62 @@ export async function runBugCheck(
 export async function runAnalyze(
   original: string,
   heard: string[],
-  use_cache = true
+  use_cache = true,
+  language?: string
 ): Promise<{ text: string; cached: boolean }> {
   const res = await fetch(`${API_URL}/api/analyze`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ original, heard, use_cache }),
+    body: JSON.stringify({
+      original,
+      heard,
+      use_cache,
+      ...(language ? { language } : {}),
+    }),
   });
   if (!res.ok) throw new Error(await parseError(res, "Analyze failed"));
   return res.json();
 }
 
+export interface PrismResponse {
+  model: string;
+  critical_fact_loss: number;
+  pronoun_or_role_flip: number;
+  failure_category: {
+    choice: string;
+    confidence: number;
+    probabilities: Record<string, number>;
+  };
+  severity: {
+    score: number;
+    label: string;
+    confidence: number;
+    legend: Record<string, string>;
+    probabilities: Record<string, number>;
+  };
+  critical_risk: boolean;
+  latency_ms: number;
+  usage: {
+    input_tokens: number;
+    output_tokens: number;
+  };
+  cached: boolean;
+}
+
+export async function runPrism(
+  original: string,
+  heard: string[],
+  language: string,
+  use_cache = true
+): Promise<PrismResponse> {
+  const res = await fetch(`${API_URL}/api/prism`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ original, heard, language, use_cache }),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Sarvam Prism failed"));
+  return res.json();
+}
 export async function runTranslate(payload: {
   text: string;
   target_language_code: string;

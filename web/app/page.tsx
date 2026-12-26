@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { BugVerifier } from "@/components/BugVerifier";
 import { DriftChart } from "@/components/DriftChart";
 import { HistoryAndEval } from "@/components/HistoryAndEval";
 import { StatusPanel } from "@/components/StatusPanel";
@@ -16,6 +17,7 @@ import {
   runAnalyze,
   runBugCheck,
   runCompare,
+  runPrism,
   runTelephone,
   runTranslate,
   submitEvaluation,
@@ -25,6 +27,7 @@ import {
   type HistoryItem,
   type HumanEvaluation,
   type ModelOption,
+  type PrismResponse,
   type RoundResult,
   type SystemStatusResponse,
   type TestCase,
@@ -47,6 +50,7 @@ const SUPPORTED_LANGS = [
 type TabId =
   | "dashboard"
   | "runner"
+  | "verifier"
   | "compare"
   | "suite"
   | "drift"
@@ -56,6 +60,7 @@ type TabId =
 const TABS: { id: TabId; label: string }[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "runner", label: "Run a Test" },
+  { id: "verifier", label: "Flakiness Verifier" },
   { id: "compare", label: "Model Comparison" },
   { id: "suite", label: "Multilingual Suite" },
   { id: "drift", label: "Drift & Audio Analysis" },
@@ -119,8 +124,11 @@ export default function HomePage() {
   const [comparing, setComparing] = useState<boolean>(false);
   const [verifyingBug, setVerifyingBug] = useState<boolean>(false);
   const [analyzing, setAnalyzing] = useState<boolean>(false);
+  const [prismLoading, setPrismLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [prismError, setPrismError] = useState<string | null>(null);
   const [cachedHit, setCachedHit] = useState<boolean | null>(null);
+  const [prism, setPrism] = useState<PrismResponse | null>(null);
 
   const [lastTestId, setLastTestId] = useState<string>("");
   const [rounds, setRounds] = useState<RoundResult[]>([]);
@@ -170,6 +178,8 @@ export default function HomePage() {
     setRounds([]);
     setWarnings([]);
     setDiagnosis("");
+    setPrism(null);
+    setPrismError(null);
     setBackTranslation(null);
     setBackTranslateError(null);
     setCompareResult(null);
@@ -265,9 +275,32 @@ export default function HomePage() {
       .catch((err: Error) => setError(err.message))
       .finally(() => setWakingBackend(false));
 
-    void refreshStatus();
-    void refreshHistoryAndEvals();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    fetchSystemStatus()
+      .then((s) => setStatusData(s))
+      .catch((err: unknown) =>
+        setStatusError(err instanceof Error ? err.message : "Failed to load status")
+      );
+    Promise.allSettled([
+      fetchHistory(50, "demo", ""),
+      fetchEvaluations(undefined, "demo", ""),
+    ]).then(([histRes, evalRes]) => {
+      if (histRes.status === "fulfilled") {
+        setHistory(histRes.value);
+        if (histRes.value.length > 0) {
+          setSelectedTestId((prev) => prev || histRes.value[0].test_id);
+        }
+      }
+      if (evalRes.status === "fulfilled") {
+        setEvaluations(evalRes.value);
+      } else {
+        setEvaluations([]);
+        setError(
+          evalRes.reason instanceof Error
+            ? evalRes.reason.message
+            : "Failed to load evaluations."
+        );
+      }
+    });
   }, []);
 
   const availableSpeakers = useMemo(() => {
@@ -329,6 +362,8 @@ export default function HomePage() {
     setError(null);
     setWarnings([]);
     setDiagnosis("");
+    setPrism(null);
+    setPrismError(null);
     setBackTranslation(null);
     setBackTranslateError(null);
     setLoading(true);
@@ -359,10 +394,12 @@ export default function HomePage() {
         language !== "en-IN" && Boolean(finalHeard.trim());
 
       setAnalyzing(true);
+      setPrismLoading(true);
       if (shouldBackTranslate) setBackTranslating(true);
 
-      const [analysisRes, backTransRes] = await Promise.allSettled([
-        runAnalyze(res.original, heardList, useCache),
+      const [analysisRes, prismRes, backTransRes] = await Promise.allSettled([
+        runAnalyze(res.original, heardList, useCache, language),
+        runPrism(res.original, heardList, language, useCache),
         shouldBackTranslate
           ? runTranslate({
               text: finalHeard,
@@ -385,6 +422,16 @@ export default function HomePage() {
         );
       }
 
+      if (prismRes.status === "fulfilled") {
+        setPrism(prismRes.value);
+      } else {
+        setPrismError(
+          prismRes.reason instanceof Error
+            ? prismRes.reason.message
+            : "Sarvam Prism severity gate failed"
+        );
+      }
+
       if (backTransRes.status === "fulfilled" && backTransRes.value) {
         setBackTranslation({
           text: backTransRes.value.translated_text,
@@ -404,6 +451,7 @@ export default function HomePage() {
     } finally {
       setLoading(false);
       setAnalyzing(false);
+      setPrismLoading(false);
       setBackTranslating(false);
     }
   };
@@ -550,12 +598,12 @@ export default function HomePage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-white">EchoBreak</h1>
             <p className="text-sm text-slate-400">
-              Sarvam AI Beta Testing, Model Comparison &amp; Acoustic Drift QA Lab
+              Sarvam AI Beta Testing, Model Comparison, Sarvam Prism &amp; Acoustic Drift QA Lab
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full bg-orange-500/15 px-3 py-1 font-medium text-orange-300 ring-1 ring-orange-500/30">
-              4 Sarvam Products &middot; 11 Locales
+              5 Sarvam Products &middot; 11 Locales
             </span>
             <span
               className={`rounded-full px-3 py-1 font-medium ${
@@ -772,8 +820,8 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* SHARED TEST CONTROLS (shown on runner & compare) */}
-        {(activeTab === "runner" || activeTab === "compare") && (
+        {/* SHARED TEST CONTROLS (shown on runner, verifier & compare) */}
+        {(activeTab === "runner" || activeTab === "compare" || activeTab === "verifier") && (
           <section className="mb-6 rounded-xl border border-slate-800 bg-slate-900/70 p-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <label className="flex flex-col gap-1 text-xs text-slate-300">
@@ -828,7 +876,15 @@ export default function HomePage() {
                 </select>
               </label>
 
-              {activeTab === "compare" ? (
+              {activeTab === "verifier" ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("runner")}
+                  className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+                >
+                  Back to Drift Loop
+                </button>
+              ) : activeTab === "compare" ? (
                 <label className="flex flex-col gap-1 text-xs text-slate-300">
                   Baseline Model
                   <select
@@ -956,7 +1012,15 @@ export default function HomePage() {
                 placeholder="Enter text to stress-test (or translate from English using Mayura)..."
                 className="flex-1 rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-white focus:border-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
               />
-              {activeTab === "compare" ? (
+              {activeTab === "verifier" ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("runner")}
+                  className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+                >
+                  Back to Drift Loop
+                </button>
+              ) : activeTab === "compare" ? (
                 <button
                   type="button"
                   onClick={handleCompare}
@@ -1024,7 +1088,6 @@ export default function HomePage() {
                     </div>
                   )}
                 </div>
-
                 {!rounds.length ? (
                   <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-8 text-center text-sm text-slate-400">
                     No rounds yet. Click <strong>Run Drift Loop</strong> to execute a real Sarvam TTS &rarr; STT test.
@@ -1137,6 +1200,106 @@ export default function HomePage() {
                 </div>
 
                 <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
+                      Sarvam Prism Severity Gate
+                    </h2>
+                    {prism && (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          prism.critical_risk
+                            ? "bg-rose-500/20 text-rose-200 ring-1 ring-rose-500/40"
+                            : "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
+                        }`}
+                      >
+                        {prism.critical_risk ? "Critical Risk" : "Low Risk"}
+                      </span>
+                    )}
+                  </div>
+                  {prismLoading ? (
+                    <p className="text-xs text-slate-400">
+                      Scoring calibrated risk via sarvam-prism...
+                    </p>
+                  ) : prismError ? (
+                    <p className="text-xs text-amber-300">{prismError}</p>
+                  ) : prism ? (
+                    <div className="space-y-3 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-400">Severity</span>
+                        <span className="font-semibold uppercase text-white">
+                          {prism.severity.label}{" "}
+                          <span className="font-normal text-slate-400">
+                            ({Math.round(prism.severity.confidence * 100)}% conf)
+                          </span>
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-slate-300">Critical Fact Loss</span>
+                          <span className="font-mono text-white">
+                            {Math.round(prism.critical_fact_loss * 100)}%
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                          <div
+                            className={`h-full rounded-full ${
+                              prism.critical_fact_loss >= 0.5
+                                ? "bg-rose-500"
+                                : "bg-emerald-400"
+                            }`}
+                            style={{
+                              width: `${Math.max(2, Math.round(prism.critical_fact_loss * 100))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-slate-300">Pronoun / Role Flip</span>
+                          <span className="font-mono text-white">
+                            {Math.round(prism.pronoun_or_role_flip * 100)}%
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                          <div
+                            className={`h-full rounded-full ${
+                              prism.pronoun_or_role_flip >= 0.5
+                                ? "bg-amber-400"
+                                : "bg-emerald-400"
+                            }`}
+                            style={{
+                              width: `${Math.max(2, Math.round(prism.pronoun_or_role_flip * 100))}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2">
+                        <span className="text-slate-400">Top Category</span>
+                        <span className="rounded bg-slate-800 px-2 py-0.5 font-medium text-sky-300">
+                          {prism.failure_category.choice.replaceAll("_", " ")} (
+                          {Math.round(prism.failure_category.confidence * 100)}%)
+                        </span>
+                      </div>
+
+                      <div className="flex justify-between text-[11px] text-slate-500">
+                        <span>{prism.model}</span>
+                        <span>
+                          {prism.cached ? "cached" : `${prism.latency_ms} ms`}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400">
+                      Calibrated fact-loss &amp; severity scores appear automatically
+                      after a drift loop completes.
+                    </p>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
                   <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">
                     Sarvam 105B Diagnosis
                   </h2>
@@ -1186,6 +1349,27 @@ export default function HomePage() {
             </div>
           </div>
         )}
+
+        {/* 3-RUN FLAKINESS VERIFIER TAB (kept mounted to preserve completed audio/reports) */}
+        <div className={activeTab === "verifier" ? "" : "hidden"}>
+          <BugVerifier
+            text={text}
+            language={language}
+            model={model}
+            speaker={speaker}
+            pace={pace}
+            enablePreprocessing={enablePreprocessing}
+            useCache={useCache}
+            caseId={selectedCaseId || undefined}
+            adminToken={accessMode === "reviewer" ? adminToken : undefined}
+            onCompleted={(res) => {
+              setBugResult(res);
+              setLastTestId(res.test_id);
+              setSelectedTestId(res.test_id);
+              void refreshHistoryAndEvals();
+            }}
+          />
+        </div>
 
         {/* MODEL COMPARISON TAB */}
         {activeTab === "compare" && (
