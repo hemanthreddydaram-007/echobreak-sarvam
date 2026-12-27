@@ -65,49 +65,46 @@ export function DocToVoice({
   };
 
   return (
-    <section className="space-y-6">
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+    <section className="space-y-5">
+      <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#0F0F12]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-white">
+            <h2 className="text-base font-extrabold tracking-[-0.02em] text-[#0F0F12]">
               Sarvam Document AI &mdash; Scan-to-Voice Drift Tester
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs font-medium text-[#52525B]">
               Upload a PDF, PNG, or JPEG Indian ticket, invoice, or notice (max 5 MB).
-              Sarvam Vision parses the layout and extracts text ready for the Bulbul
-              TTS &rarr; Saaras STT drift loop.
+              Sarvam Vision extracts text ready for the Bulbul TTS &rarr; Saaras STT drift loop.
             </p>
           </div>
           {result && (
             <span
-              className={`rounded-full px-3 py-1 text-xs font-medium ${
-                result.cached
-                  ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
-                  : "bg-slate-800 text-slate-300"
+              className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] ${
+                result.cached ? "bg-[#00D084] text-[#0F0F12]" : "bg-[#F0ECE1] text-[#0F0F12]"
               }`}
             >
-              {result.cached ? "Cache Hit (0 credits)" : "Live API"}
+              {result.cached ? "CACHE HIT · 0 CREDITS" : "LIVE API"}
             </span>
           )}
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <label className="flex flex-col gap-1 text-xs text-slate-300 sm:col-span-2">
+          <label className="flex flex-col gap-1 text-[11px] font-bold uppercase tracking-wide text-[#52525B] sm:col-span-2">
             Document File (PDF, PNG, JPG &le; 5 MB)
             <input
               type="file"
               accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
               onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200 file:mr-3 file:rounded file:border-0 file:bg-slate-800 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white hover:file:bg-slate-700"
+              className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] px-3 py-2 text-xs font-semibold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] file:mr-3 file:rounded-lg file:border-2 file:border-[#0F0F12] file:bg-[#CCFF00] file:px-3 file:py-1 file:text-xs file:font-extrabold file:text-[#0F0F12] hover:file:bg-[#b8e600]"
             />
           </label>
 
-          <label className="flex flex-col gap-1 text-xs text-slate-300">
+          <label className="flex flex-col gap-1 text-[11px] font-bold uppercase tracking-wide text-[#52525B]">
             Document Language
             <select
               value={language}
               onChange={(e) => setSelectedLanguage(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-2.5 font-mono text-xs font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] focus:outline-none"
             >
               {SUPPORTED_LANGS.map((lang) => (
                 <option key={lang} value={lang}>
@@ -119,18 +116,18 @@ export function DocToVoice({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-slate-400">
+          <span className="font-mono text-[11px] font-bold text-[#52525B]">
             {file
-              ? `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`
+              ? `${file.name} (${(file.size / 1024).toFixed(1)} KB)`
               : "No file selected."}
           </span>
           <button
             type="button"
             onClick={() => void handleExtract()}
             disabled={loading || !file}
-            className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl border-2 border-[#0F0F12] bg-[#CCFF00] px-4 py-2 text-xs font-extrabold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? "Parsing with Document AI..." : "Extract Text"}
+            {loading ? "Parsing with Document AI..." : "Extract Text →"}
           </button>
         </div>
       </div>
@@ -138,59 +135,58 @@ export function DocToVoice({
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200"
+          className="rounded-xl border-2 border-[#0F0F12] bg-[#FF3B5C] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
         >
           {error}
         </div>
       )}
 
       {!result ? (
-        <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/40 p-8 text-center text-sm text-slate-400">
+        <div className="rounded-2xl border-2 border-dashed border-[#0F0F12]/40 bg-[#F0ECE1] p-8 text-center text-xs font-semibold text-[#52525B]">
           Upload a ticket, invoice, or notice above and click{" "}
-          <strong>Extract Text</strong> to inspect OCR output and load it into the
-          Telephone Loop.
+          <strong className="text-[#0F0F12]">Extract Text</strong> to inspect OCR
+          output and load it into the Telephone Loop.
         </div>
       ) : (
-        <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+        <div className="space-y-4 rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#0F0F12]">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
-              <span className="rounded bg-slate-800 px-2 py-0.5 text-emerald-300">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-full border-2 border-[#0F0F12] bg-[#00D084] px-2.5 py-0.5 font-mono text-[11px] font-extrabold uppercase">
                 {result.status}
               </span>
-              <span>
-                {result.page_count} page{result.page_count === 1 ? "" : "s"} &middot;{" "}
-                {result.block_count} block{result.block_count === 1 ? "" : "s"} &middot;{" "}
+              <span className="font-mono text-[11px] font-bold text-[#0F0F12]">
+                {result.page_count}p &middot; {result.block_count} blocks &middot;{" "}
                 {result.latency_ms} ms
               </span>
-              <span className="font-mono text-[11px] text-slate-500">
-                job: {result.job_id}
+              <span className="font-mono text-[10px] font-semibold text-[#52525B]">
+                job:{result.job_id}
               </span>
             </div>
             <button
               type="button"
               disabled={!result.preview_text.trim()}
               onClick={() => onLoadIntoLoop(result.preview_text, result.language)}
-              className="rounded-lg bg-orange-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-orange-400 disabled:opacity-50"
+              className="rounded-xl border-2 border-[#0F0F12] bg-[#7C3AED] px-4 py-2 text-xs font-extrabold text-white shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
             >
-              Load Extracted Text into Telephone Loop
+              Load Extracted Text into Telephone Loop →
             </button>
           </div>
 
           <div>
-            <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <div className="mb-1.5 font-mono text-[10px] font-extrabold uppercase tracking-widest text-[#52525B]">
               TTS Prompt Preview {result.truncated ? "(capped to 500 chars)" : ""}
             </div>
-            <p className="rounded-lg border border-slate-800 bg-slate-950 p-3 text-sm text-white">
+            <p className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-3 text-sm font-semibold leading-relaxed text-[#0F0F12]">
               {result.preview_text || "(No text blocks returned.)"}
             </p>
           </div>
 
           {result.full_text && result.truncated && (
-            <details className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-              <summary className="cursor-pointer text-xs font-medium text-slate-300">
-                View Full Extracted Text ({result.full_text.length} chars)
+            <details className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-3">
+              <summary className="cursor-pointer text-xs font-bold text-[#0F0F12]">
+                View Full Extracted Text ({result.full_text.length} chars) ▾
               </summary>
-              <pre className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap text-xs text-slate-200">
+              <pre className="mt-2 max-h-64 overflow-y-auto whitespace-pre-wrap font-mono text-[11px] text-[#0F0F12]">
                 {result.full_text}
               </pre>
             </details>

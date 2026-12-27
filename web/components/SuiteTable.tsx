@@ -35,35 +35,45 @@ export function SuiteTable({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h2 className="text-lg font-semibold text-white">Multilingual Test Suite</h2>
-        <p className="text-xs text-slate-400">
-          19 curated presets across 11 locales. Coverage status reflects actual recorded test runs in history — unrun languages stay marked <code>NOT TESTED</code>.
+        <h2 className="text-lg font-extrabold tracking-[-0.02em] text-[#0F0F12]">
+          Multilingual Test Suite
+        </h2>
+        <p className="mt-0.5 text-xs font-medium text-[#52525B]">
+          19 curated presets across 11 locales. Unrun languages stay honestly marked{" "}
+          <code className="rounded border border-[#0F0F12] bg-[#F0ECE1] px-1 font-mono font-bold text-[#0F0F12]">
+            NOT TESTED
+          </code>
+          .
         </p>
       </div>
 
       {coverage.length > 0 && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
           {coverage.map((c) => (
             <div
               key={c.language}
-              className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 text-xs"
+              className={`rounded-2xl border-2 border-[#0F0F12] p-3 text-xs shadow-[3px_3px_0px_#0F0F12] ${
+                c.status === "TESTED" ? "bg-[#00D084]/25" : "bg-[#FFFFFF]"
+              }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="font-mono font-semibold text-white">{c.language}</span>
+                <span className="font-mono font-extrabold text-[#0F0F12]">
+                  {c.language}
+                </span>
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                  className={`rounded-full border border-[#0F0F12] px-1.5 py-0.5 font-mono text-[9px] font-extrabold ${
                     c.status === "TESTED"
-                      ? "bg-emerald-500/15 text-emerald-300"
-                      : "bg-slate-800 text-slate-400"
+                      ? "bg-[#00D084] text-[#0F0F12]"
+                      : "bg-[#F0ECE1] text-[#52525B]"
                   }`}
                 >
                   {c.status}
                 </span>
               </div>
-              <div className="mt-1 text-[11px] text-slate-400">{c.label}</div>
-              <div className="mt-1 text-[11px] text-slate-500">
+              <div className="mt-1 text-[11px] font-bold text-[#0F0F12]">{c.label}</div>
+              <div className="mt-1 font-mono text-[10px] font-semibold text-[#52525B]">
                 {c.preset_count} presets &middot; {c.recorded_runs} runs
               </div>
             </div>
@@ -71,12 +81,12 @@ export function SuiteTable({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         <select
           value={langFilter}
           onChange={(e) => setLangFilter(e.target.value)}
           aria-label="Filter by language"
-          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white"
+          className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1.5 font-mono text-xs font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12]"
         >
           <option value="all">All languages</option>
           {languages.map((l) => (
@@ -90,7 +100,7 @@ export function SuiteTable({
           value={bucketFilter}
           onChange={(e) => setBucketFilter(e.target.value)}
           aria-label="Filter by bucket"
-          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white"
+          className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12]"
         >
           <option value="all">All buckets</option>
           {buckets.map((b) => (
@@ -100,50 +110,52 @@ export function SuiteTable({
           ))}
         </select>
 
-        <span className="text-xs text-slate-400">
-          Showing {filtered.length} of {cases.length} presets
+        <span className="rounded-full border-2 border-[#0F0F12] bg-[#F0ECE1] px-2.5 py-1 font-mono text-[11px] font-bold text-[#0F0F12]">
+          {filtered.length} / {cases.length} presets
         </span>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/60">
+      <div className="overflow-x-auto rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] shadow-[4px_4px_0px_#0F0F12]">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-800 text-slate-400">
+          <thead className="border-b-2 border-[#0F0F12] bg-[#F0ECE1] font-mono text-[11px] uppercase text-[#0F0F12]">
             <tr>
-              <th className="px-4 py-3">Preset ID</th>
-              <th className="px-4 py-3">Locale</th>
-              <th className="px-4 py-3">Bucket</th>
-              <th className="px-4 py-3">Pace</th>
-              <th className="px-4 py-3">History</th>
-              <th className="px-4 py-3">Prompt Text</th>
-              <th className="px-4 py-3 text-right">Action</th>
+              <th className="px-4 py-3 font-extrabold">Preset ID</th>
+              <th className="px-4 py-3 font-extrabold">Locale</th>
+              <th className="px-4 py-3 font-extrabold">Bucket</th>
+              <th className="px-4 py-3 font-extrabold">Pace</th>
+              <th className="px-4 py-3 font-extrabold">History</th>
+              <th className="px-4 py-3 font-extrabold">Prompt Text</th>
+              <th className="px-4 py-3 text-right font-extrabold">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/70 text-slate-200">
+          <tbody className="divide-y-2 divide-[#F0ECE1] text-[#0F0F12]">
             {filtered.map((tc) => (
-              <tr key={tc.id} className="hover:bg-slate-800/30">
-                <td className="px-4 py-3 font-mono text-[11px] text-white">{tc.id}</td>
-                <td className="px-4 py-3 font-mono text-[11px] text-sky-300">{tc.language}</td>
-                <td className="px-4 py-3 text-slate-300">{tc.bucket}</td>
-                <td className="px-4 py-3">{tc.pace}x</td>
+              <tr key={tc.id} className="transition hover:bg-[#F6F4EC]">
+                <td className="px-4 py-3 font-mono text-[11px] font-bold">{tc.id}</td>
+                <td className="px-4 py-3 font-mono text-[11px] font-extrabold text-[#7C3AED]">
+                  {tc.language}
+                </td>
+                <td className="px-4 py-3 font-medium text-[#52525B]">{tc.bucket}</td>
+                <td className="px-4 py-3 font-mono text-[11px] font-bold">{tc.pace}x</td>
                 <td className="px-4 py-3">
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                    className={`rounded-full border border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-extrabold ${
                       tc.tested_in_history
-                        ? "bg-emerald-500/15 text-emerald-300"
-                        : "bg-slate-800 text-slate-400"
+                        ? "bg-[#00D084] text-[#0F0F12]"
+                        : "bg-[#F0ECE1] text-[#52525B]"
                     }`}
                   >
                     {tc.tested_in_history ? "TESTED" : "NOT TESTED"}
                   </span>
                 </td>
-                <td className="max-w-md px-4 py-3 text-slate-300">{tc.text}</td>
+                <td className="max-w-md px-4 py-3 font-semibold">{tc.text}</td>
                 <td className="px-4 py-3 text-right">
                   <button
                     type="button"
                     onClick={() => onLoadCase(tc)}
-                    className="rounded-md bg-orange-500/15 px-2.5 py-1 text-[11px] font-medium text-orange-300 ring-1 ring-orange-500/30 hover:bg-orange-500/25"
+                    className="rounded-lg border-2 border-[#0F0F12] bg-[#CCFF00] px-2.5 py-1 text-[11px] font-extrabold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
                   >
-                    Load
+                    Load →
                   </button>
                 </td>
               </tr>

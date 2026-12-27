@@ -6,8 +6,13 @@ import { DictateCompare } from "@/components/DictateCompare";
 import { DocToVoice } from "@/components/DocToVoice";
 import { DriftChart } from "@/components/DriftChart";
 import { HistoryAndEval } from "@/components/HistoryAndEval";
+import { PrismGateCard } from "@/components/PrismGateCard";
+import { RoundTimeline } from "@/components/RoundTimeline";
+import { RunnerControls } from "@/components/RunnerControls";
+import { SidebarNav, type TabId } from "@/components/SidebarNav";
 import { StatusPanel } from "@/components/StatusPanel";
 import { SuiteTable } from "@/components/SuiteTable";
+import { TopStatusBar } from "@/components/TopStatusBar";
 import {
   deleteHistoryItem,
   downloadExport,
@@ -35,47 +40,65 @@ import {
   type TestCase,
 } from "@/lib/api";
 
-const SUPPORTED_LANGS = [
-  "en-IN",
-  "hi-IN",
-  "te-IN",
-  "ta-IN",
-  "bn-IN",
-  "mr-IN",
-  "gu-IN",
-  "kn-IN",
-  "ml-IN",
-  "pa-IN",
-  "od-IN",
+const WORKSPACE_TITLES: Record<TabId, string> = {
+  dashboard: "Dashboard",
+  runner: "Run a Test",
+  verifier: "Flakiness Verifier (3×)",
+  compare: "Model Comparison",
+  dictate: "Dictate A/B Benchmark",
+  docai: "Document AI — Scan to Voice",
+  suite: "Multilingual Suite",
+  drift: "Drift & Audio Analysis",
+  history: "History & Evals",
+  status: "API Status",
+};
+
+const QUICK_START_CARDS = [
+  {
+    caseId: "te_codemix_roman",
+    badge: "TIME-MARKER DROP",
+    accentBar: "bg-[#FF3B5C] text-white",
+    cardBg: "bg-[#FFFFFF]",
+    title: "⚡ Telugu 7:15 AM Drop",
+    locale: "te-IN",
+    detail:
+      "Romanised code-mix where AM silently vanishes and Mayura flips meaning to 7:15 PM.",
+  },
+  {
+    caseId: "od_codemix_native",
+    badge: "FALSE WER DEMO",
+    accentBar: "bg-[#FFB800] text-[#0F0F12]",
+    cardBg: "bg-[#FFFFFF]",
+    title: "₹ Odia False WER",
+    locale: "od-IN",
+    detail:
+      "Native Odia script where Rs 400 → ₹400 inflates raw WER with zero factual error.",
+  },
+  {
+    caseId: "hi_codemix_native",
+    badge: "CODE-MIX BASELINE",
+    accentBar: "bg-[#00D084] text-[#0F0F12]",
+    cardBg: "bg-[#FFFFFF]",
+    title: "🇮🇳 Hindi Code-Mix",
+    locale: "hi-IN",
+    detail:
+      "Native Devanagari + English order alert routed through aparna_hi_customer.",
+  },
 ];
 
-type TabId =
-  | "dashboard"
-  | "runner"
-  | "verifier"
-  | "compare"
-  | "dictate"
-  | "docai"
-  | "suite"
-  | "drift"
-  | "history"
-  | "status";
-
-const TABS: { id: TabId; label: string }[] = [
-  { id: "dashboard", label: "Dashboard" },
-  { id: "runner", label: "Run a Test" },
-  { id: "verifier", label: "Flakiness Verifier" },
-  { id: "compare", label: "Model Comparison" },
-  { id: "dictate", label: "Dictate A/B" },
-  { id: "docai", label: "Doc to Voice" },
-  { id: "suite", label: "Multilingual Suite" },
-  { id: "drift", label: "Drift & Audio Analysis" },
-  { id: "history", label: "History, Eval & Reports" },
-  { id: "status", label: "System / API Status" },
+const PIPELINE_STEPS = [
+  { label: "Bulbul TTS", tone: "bg-[#CCFF00]" },
+  { label: "Saaras / Dictate", tone: "bg-[#FFFFFF]" },
+  { label: "Mayura EN", tone: "bg-[#FFB800]/60" },
+  { label: "Prism + 105B", tone: "bg-[#7C3AED] text-white" },
 ];
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("runner");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
+  const [highlightCta, setHighlightCta] = useState<boolean>(false);
+  const ctaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [cases, setCases] = useState<TestCase[]>([]);
   const [coverage, setCoverage] = useState<CoverageItem[]>([]);
@@ -92,7 +115,6 @@ export default function HomePage() {
   const [evaluations, setEvaluations] = useState<HumanEvaluation[]>([]);
   const [selectedTestId, setSelectedTestId] = useState<string>("");
 
-  // Access mode: in-memory token only (never localStorage, URL params, or logs)
   const [accessMode, setAccessMode] = useState<"demo" | "reviewer">("demo");
   const [adminToken, setAdminToken] = useState<string>("");
   const [tokenInput, setTokenInput] = useState<string>("");
@@ -113,7 +135,6 @@ export default function HomePage() {
     "Mee train ticket PNR 651209 confirm ayindi, platform number 4 daggara 7:15 AM ki reach avvandi."
   );
 
-  // Mayura Translate controls & semantic back-translation state
   const [translateMode, setTranslateMode] = useState<string>("code-mixed");
   const [translateScript, setTranslateScript] = useState<string>("fully-native");
   const [translating, setTranslating] = useState<boolean>(false);
@@ -144,6 +165,21 @@ export default function HomePage() {
   const [bugResult, setBugResult] = useState<BugCheckResponse | null>(null);
 
   const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
+
+  const pulseRunCta = () => {
+    setHighlightCta(false);
+    if (ctaTimerRef.current) clearTimeout(ctaTimerRef.current);
+    requestAnimationFrame(() => {
+      setHighlightCta(true);
+      ctaTimerRef.current = setTimeout(() => setHighlightCta(false), 2000);
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (ctaTimerRef.current) clearTimeout(ctaTimerRef.current);
+    };
+  }, []);
 
   const refreshCasesCoverage = async () => {
     try {
@@ -227,7 +263,7 @@ export default function HomePage() {
       setSelectedTestId(items[0]?.test_id || "");
       setAuthIsError(false);
       setAuthStatusMsg(
-        "Reviewer access unlocked (in-memory only; refreshing clears token). Shared token proves access, not individual identity."
+        "Reviewer access unlocked (in-memory only; refreshing clears token)."
       );
       void refreshCasesCoverage();
     } catch (err) {
@@ -251,7 +287,7 @@ export default function HomePage() {
     setEvaluations([]);
     setSelectedTestId("");
     setAuthIsError(false);
-    setAuthStatusMsg("Token cleared. Switched back to PUBLIC DEMO — UNVERIFIED DATA.");
+    setAuthStatusMsg("Switched back to PUBLIC DEMO — UNVERIFIED DATA.");
     void refreshHistoryAndEvals("demo", "");
     void refreshCasesCoverage();
   };
@@ -341,6 +377,20 @@ export default function HomePage() {
     const modelSpeakers = speakersByModel[model] || [];
     if (found.speaker && modelSpeakers.includes(found.speaker)) {
       setSpeaker(found.speaker);
+    }
+  };
+
+  const handleQuickLoadPreset = (caseId: string) => {
+    handleSelectCase(caseId);
+    setActiveTab("runner");
+    pulseRunCta();
+  };
+
+  const handleModelChange = (nextModel: string) => {
+    setModel(nextModel);
+    const nextSpeakers = speakersByModel[nextModel] || [];
+    if (nextSpeakers.length && !nextSpeakers.includes(speaker)) {
+      setSpeaker(nextSpeakers[0]);
     }
   };
 
@@ -599,1048 +649,736 @@ export default function HomePage() {
     [rounds]
   );
 
-  const severityBadge = (err: { severity?: string; is_harmless_candidate?: boolean }) => {
-    if (err.is_harmless_candidate) {
-      return "border-sky-500/40 bg-sky-500/10 text-sky-200";
-    }
-    if (err.severity === "critical") {
-      return "border-red-500/50 bg-red-500/15 text-red-200";
-    }
-    if (err.severity === "high") {
-      return "border-orange-500/50 bg-orange-500/15 text-orange-200";
-    }
-    return "border-amber-500/40 bg-amber-500/10 text-amber-200";
-  };
+  const lastRound = rounds.length ? rounds[rounds.length - 1] : null;
+  const criticalDiffCount = allErrors.filter((e) => !e.is_harmless_candidate).length;
+  const harmlessDiffCount = allErrors.filter((e) => e.is_harmless_candidate).length;
+
+  const showSharedControls =
+    activeTab === "runner" ||
+    activeTab === "compare" ||
+    activeTab === "verifier" ||
+    activeTab === "dictate";
+
+  const sharedControls = (
+    <RunnerControls
+      activeTab={activeTab}
+      cases={cases}
+      models={models}
+      availableSpeakers={availableSpeakers}
+      selectedCaseId={selectedCaseId}
+      onSelectCase={handleSelectCase}
+      language={language}
+      onLanguageChange={setLanguage}
+      model={model}
+      onModelChange={handleModelChange}
+      baselineModel={baselineModel}
+      onBaselineModelChange={setBaselineModel}
+      speaker={speaker}
+      onSpeakerChange={setSpeaker}
+      roundsCount={roundsCount}
+      onRoundsCountChange={setRoundsCount}
+      pace={pace}
+      onPaceChange={setPace}
+      enablePreprocessing={enablePreprocessing}
+      onEnablePreprocessingChange={setEnablePreprocessing}
+      useCache={useCache}
+      onUseCacheChange={setUseCache}
+      translateMode={translateMode}
+      onTranslateModeChange={setTranslateMode}
+      translateScript={translateScript}
+      onTranslateScriptChange={setTranslateScript}
+      translating={translating}
+      onTranslatePrompt={() => void handleTranslatePrompt()}
+      text={text}
+      onTextChange={(val) => {
+        setText(val);
+        setSelectedCaseId("");
+      }}
+      loading={loading}
+      comparing={comparing}
+      verifyingBug={verifyingBug}
+      highlightCta={highlightCta}
+      onRunLoop={() => void handleRunLoop()}
+      onVerifyBug={() => void handleVerifyBug()}
+      onCompare={() => void handleCompare()}
+      onBackToRunner={() => setActiveTab("runner")}
+    />
+  );
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100">
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-        <header className="mb-5 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">EchoBreak</h1>
-            <p className="text-sm text-slate-400">
-              Sarvam AI Beta Testing, Prism, Dictate, Document AI &amp; Acoustic Drift QA Lab
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-full bg-orange-500/15 px-3 py-1 font-medium text-orange-300 ring-1 ring-orange-500/30">
-              {statusData?.products?.length || 7} Sarvam Products &middot; 11 Locales
-            </span>
-            <span
-              className={`rounded-full px-3 py-1 font-medium ${
-                statusData?.preview_tts_configured
-                  ? "bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/30"
-                  : "bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30"
-              }`}
+    <div className="min-h-screen text-[#0F0F12]">
+      <SidebarNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        accessMode={accessMode}
+        testedLocalesCount={testedLocalesCount}
+        totalLocales={coverage.length || 11}
+      />
+
+      <div
+        className={`flex min-h-screen flex-col transition-[padding] duration-200 ${
+          sidebarCollapsed ? "lg:pl-16" : "lg:pl-[220px]"
+        }`}
+      >
+        <TopStatusBar
+          workspaceTitle={WORKSPACE_TITLES[activeTab]}
+          statusData={statusData}
+          statusError={statusError}
+          cachedHit={cachedHit}
+          accessMode={accessMode}
+          tokenInput={tokenInput}
+          onTokenInputChange={setTokenInput}
+          unlocking={unlocking}
+          authStatusMsg={authStatusMsg}
+          authIsError={authIsError}
+          onUnlockReviewer={() => void handleUnlockReviewer()}
+          onClearToken={handleClearToken}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onSelectFeaturedPreset={handleQuickLoadPreset}
+          activeCaseId={selectedCaseId}
+        />
+
+        <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-5">
+          {wakingBackend && !error && (
+            <div className="mb-4 rounded-xl border-2 border-[#0F0F12] bg-[#FFB800]/30 px-4 py-2.5 text-xs font-bold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12]">
+              Connecting to backend (Render free tier may take ~20–30s on first cold load)...
+            </div>
+          )}
+
+          {error && (
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border-2 border-[#0F0F12] bg-[#FF3B5C] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
             >
-              {statusData?.preview_tts_configured
-                ? "Preview TTS: Configured"
-                : "Preview TTS: BLOCKED"}
-            </span>
-            {cachedHit !== null && (
-              <span
-                className={`rounded-full px-3 py-1 font-medium ${
-                  cachedHit
-                    ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
-                    : "bg-slate-800 text-slate-300"
-                }`}
-              >
-                {cachedHit ? "Cache Hit (0 credits)" : "Live API"}
-              </span>
-            )}
-          </div>
-        </header>
-
-        {/* Access Mode Banner & In-Memory Reviewer Token Control */}
-        <div
-          className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs ${
-            accessMode === "demo"
-              ? "border-amber-500/40 bg-amber-950/30 text-amber-200"
-              : "border-sky-500/40 bg-sky-950/30 text-sky-200"
-          }`}
-        >
-          <div>
-            <strong>
-              {accessMode === "demo"
-                ? "PUBLIC DEMO — UNVERIFIED DATA"
-                : "PROTECTED REVIEWER MODE (Shared Token · Identity Not Individually Verified)"}
-            </strong>
-            <div className="mt-0.5 text-[11px] opacity-85">
-              {accessMode === "demo"
-                ? "Uses isolated demo storage only. Demo evaluations are unverified and cannot read, export, or delete reviewer records."
-                : "Token is kept in memory only (cleared on page refresh). Never stored in localStorage or URLs."}
+              {error}
             </div>
-            {authStatusMsg && (
-              <div
-                role={authIsError ? "alert" : "status"}
-                className={`mt-1 text-[11px] ${authIsError ? "text-red-300" : "text-emerald-200"}`}
-              >
-                {authStatusMsg}
-              </div>
-            )}
-          </div>
+          )}
 
-          <div className="flex flex-wrap items-center gap-2">
-            {accessMode === "demo" ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleUnlockReviewer();
-                }}
-                className="flex flex-wrap items-center gap-2"
-              >
-                <input
-                  type="password"
-                  value={tokenInput}
-                  onChange={(e) => setTokenInput(e.target.value)}
-                  placeholder="ADMIN_API_TOKEN"
-                  aria-label="Reviewer admin token"
-                  autoComplete="off"
-                  className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-white"
-                />
-                <button
-                  type="submit"
-                  disabled={unlocking}
-                  className="rounded-md bg-sky-500/20 px-2.5 py-1 text-xs font-medium text-sky-200 ring-1 ring-sky-500/40 hover:bg-sky-500/30 disabled:opacity-50"
-                >
-                  {unlocking ? "Checking..." : "Unlock Reviewer Mode"}
-                </button>
-              </form>
-            ) : (
-              <button
-                type="button"
-                onClick={handleClearToken}
-                className="rounded-md border border-slate-600 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-800"
-              >
-                Clear Token / Lock
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <nav
-          aria-label="EchoBreak workspace sections"
-          className="mb-6 flex flex-wrap gap-2 border-b border-slate-800 pb-3"
-        >
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              aria-current={activeTab === t.id ? "page" : undefined}
-              onClick={() => setActiveTab(t.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                activeTab === t.id
-                  ? "bg-orange-500 text-slate-950"
-                  : "border border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-
-        {wakingBackend && !error && (
-          <div className="mb-6 rounded-lg border border-sky-500/30 bg-sky-950/40 px-4 py-3 text-sm text-sky-200">
-            Connecting to backend (free tier Render may take ~20-30s on first cold load)...
-          </div>
-        )}
-
-        {error && (
-          <div
-            role="alert"
-            className="mb-6 rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200"
-          >
-            {error}
-          </div>
-        )}
-
-        {/* DASHBOARD TAB */}
-        {activeTab === "dashboard" && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                <div className="text-xs text-slate-400">Recorded Test Runs</div>
-                <div className="mt-1 text-2xl font-bold text-white">{history.length}</div>
-                <div className="mt-1 text-[11px] text-slate-400">
-                  Live from {accessMode === "reviewer" ? "/api/history" : "/api/demo/history"}
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                <div className="text-xs text-slate-400">Locale Coverage</div>
-                <div className="mt-1 text-2xl font-bold text-white">
-                  {testedLocalesCount} / {coverage.length || 11}
-                </div>
-                <div className="mt-1 text-[11px] text-slate-500">
-                  Locales with recorded runs
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                <div className="text-xs text-slate-400">Human Evaluations</div>
-                <div className="mt-1 text-2xl font-bold text-white">{evaluations.length}</div>
-                <div className="mt-1 text-[11px] text-slate-500">
-                  Separated from automated scores
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                <div className="text-xs text-slate-400">Beta Preview Model</div>
-                <div
-                  className={`mt-1 text-lg font-bold ${
-                    statusData?.preview_tts_configured ? "text-sky-300" : "text-amber-300"
-                  }`}
-                >
-                  {statusData?.preview_tts_configured ? "CONFIGURED" : "BLOCKED"}
-                </div>
-                <div className="mt-1 text-[11px] text-slate-500">
-                  {statusData?.preview_tts_configured
-                    ? "PREVIEW_TTS_MODEL set"
-                    : "Awaiting Sarvam Early Preview ID"}
-                </div>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 text-sm text-slate-300">
-              <h2 className="mb-2 text-base font-semibold text-white">
-                Honest Evidence Policy
-              </h2>
-              <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-300">
-                <li>No fake dashboard metrics, hardcoded pass rates, or fabricated API request IDs.</li>
-                <li>
-                  <strong>Bulbul v4 Flash</strong> and <strong>Bulbul v3</strong> are labeled as{" "}
-                  <span className="text-emerald-300">production</span> models — not the unreleased beta model.
-                </li>
-                <li>
-                  Script normalization (e.g. Romanised &rarr; native) and equivalent currency formatting
-                  are flagged separately from critical factual errors (AM/PM loss, PNR/OTP/number changes, pronoun flips).
-                </li>
-              </ul>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("runner")}
-                  className="rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-orange-400"
-                >
-                  Open Test Runner
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("compare")}
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
-                >
-                  Compare Models
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("suite")}
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
-                >
-                  Browse 19 Presets
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* SHARED TEST CONTROLS (shown on runner, verifier, compare & dictate) */}
-        {(activeTab === "runner" ||
-          activeTab === "compare" ||
-          activeTab === "verifier" ||
-          activeTab === "dictate") && (
-          <section className="mb-6 rounded-xl border border-slate-800 bg-slate-900/70 p-5">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              <label className="flex flex-col gap-1 text-xs text-slate-300">
-                Preset Case
-                <select
-                  value={selectedCaseId}
-                  onChange={(e) => handleSelectCase(e.target.value)}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                >
-                  {cases.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.id} ({c.language})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-1 text-xs text-slate-300">
-                Language
-                <select
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                >
-                  {SUPPORTED_LANGS.map((lang) => (
-                    <option key={lang} value={lang}>
-                      {lang}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="flex flex-col gap-1 text-xs text-slate-300">
-                {activeTab === "compare" ? "Candidate Model" : "Model"}
-                <select
-                  value={model}
-                  onChange={(e) => {
-                    const nextModel = e.target.value;
-                    setModel(nextModel);
-                    const nextSpeakers = speakersByModel[nextModel] || [];
-                    if (nextSpeakers.length && !nextSpeakers.includes(speaker)) {
-                      setSpeaker(nextSpeakers[0]);
-                    }
-                  }}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                >
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label} [{m.tier || "production"}]
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              {activeTab === "compare" ? (
-                <label className="flex flex-col gap-1 text-xs text-slate-300">
-                  Baseline Model
-                  <select
-                    value={baselineModel}
-                    onChange={(e) => setBaselineModel(e.target.value)}
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  >
-                    {models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label} [{m.tier || "production"}]
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ) : (
-                <label className="flex flex-col gap-1 text-xs text-slate-300">
-                  Speaker
-                  <select
-                    value={speaker}
-                    onChange={(e) => setSpeaker(e.target.value)}
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  >
-                    {availableSpeakers.map((sp) => (
-                      <option key={sp} value={sp}>
-                        {sp}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              {activeTab === "verifier" ? (
-                <div className="flex flex-col gap-1 text-xs text-slate-300">
-                  <span>Passes</span>
-                  <div className="rounded-lg border border-slate-700/70 bg-slate-950/60 px-3 py-2 text-sm text-slate-300">
-                    3&times; single-pass
+          {/* DASHBOARD */}
+          {activeTab === "dashboard" && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                  <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+                    Recorded Test Runs
+                  </div>
+                  <div className="mt-1 font-mono text-3xl font-extrabold text-[#0F0F12]">
+                    {history.length}
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] font-semibold text-[#52525B]">
+                    {accessMode === "reviewer" ? "/api/history" : "/api/demo/history"}
                   </div>
                 </div>
-              ) : activeTab === "dictate" ? (
-                <div className="flex flex-col gap-1 text-xs text-slate-300">
-                  <span>Mode</span>
-                  <div className="rounded-lg border border-slate-700/70 bg-slate-950/60 px-3 py-2 text-sm text-slate-300">
-                    1&times; A/B (codemix)
+                <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#CCFF00] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                  <div className="font-mono text-[10px] font-bold uppercase text-[#0F0F12]">
+                    Locale Coverage
+                  </div>
+                  <div className="mt-1 font-mono text-3xl font-extrabold text-[#0F0F12]">
+                    {testedLocalesCount} / {coverage.length || 11}
+                  </div>
+                  <div className="mt-1 text-[11px] font-bold text-[#0F0F12]/80">
+                    Locales with recorded runs
                   </div>
                 </div>
-              ) : (
-                <label className="flex flex-col gap-1 text-xs text-slate-300">
-                  Rounds
-                  <select
-                    value={roundsCount}
-                    onChange={(e) => setRoundsCount(Number(e.target.value))}
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  >
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <option key={n} value={n}>
-                        {n} {n === 1 ? "round" : "rounds"}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center gap-6 text-xs text-slate-300">
-              <label className="flex items-center gap-2">
-                <span>Pace: {pace.toFixed(2)}x</span>
-                <input
-                  type="range"
-                  min={0.5}
-                  max={2.0}
-                  step={0.05}
-                  value={pace}
-                  onChange={(e) => setPace(Number(e.target.value))}
-                  className="accent-orange-500"
-                />
-              </label>
-
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={enablePreprocessing}
-                  onChange={(e) => setEnablePreprocessing(e.target.checked)}
-                  className="accent-orange-500"
-                />
-                <span>Preprocessing</span>
-              </label>
-
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={useCache}
-                  onChange={(e) => setUseCache(e.target.checked)}
-                  className="accent-orange-500"
-                />
-                <span>Use disk cache</span>
-              </label>
-
-              <div className="ml-auto flex flex-wrap items-center gap-2">
-                <span className="text-slate-400">Mayura:</span>
-                <select
-                  aria-label="Mayura translation mode"
-                  value={translateMode}
-                  onChange={(e) => setTranslateMode(e.target.value)}
-                  className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
-                >
-                  <option value="code-mixed">code-mixed</option>
-                  <option value="modern-colloquial">modern-colloquial</option>
-                  <option value="formal">formal</option>
-                </select>
-                {language !== "en-IN" && (
-                  <select
-                    aria-label="Mayura output script"
-                    value={translateScript}
-                    onChange={(e) => setTranslateScript(e.target.value)}
-                    className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white"
-                  >
-                    <option value="fully-native">Native script</option>
-                    <option value="roman">Romanised</option>
-                  </select>
-                )}
-                <button
-                  type="button"
-                  onClick={handleTranslatePrompt}
-                  disabled={translating || !text.trim()}
-                  className="rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-50"
-                >
-                  {translating ? "Translating..." : `Translate to ${language}`}
-                </button>
+                <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                  <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+                    Human Evaluations
+                  </div>
+                  <div className="mt-1 font-mono text-3xl font-extrabold text-[#0F0F12]">
+                    {evaluations.length}
+                  </div>
+                  <div className="mt-1 text-[11px] font-semibold text-[#52525B]">
+                    Separated from auto scores
+                  </div>
+                </div>
+                <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFB800]/45 p-4 shadow-[4px_4px_0px_#0F0F12]">
+                  <div className="font-mono text-[10px] font-bold uppercase text-[#0F0F12]">
+                    Beta Preview Model
+                  </div>
+                  <div className="mt-1 font-mono text-2xl font-extrabold text-[#0F0F12]">
+                    {statusData?.preview_tts_configured ? "CONFIGURED" : "BLOCKED"}
+                  </div>
+                  <div className="mt-1 text-[11px] font-semibold text-[#0F0F12]/80">
+                    {statusData?.preview_tts_configured
+                      ? "PREVIEW_TTS_MODEL set"
+                      : "Awaiting Early Preview ID"}
+                  </div>
+                </div>
               </div>
-            </div>
 
-            <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-              <textarea
-                rows={2}
-                aria-label="Prompt text to stress-test"
-                value={text}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  setSelectedCaseId("");
-                }}
-                placeholder="Enter text to stress-test (or translate from English using Mayura)..."
-                className="flex-1 rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-white focus:border-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
-              />
-              {activeTab === "verifier" || activeTab === "dictate" ? (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("runner")}
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
-                >
-                  Back to Drift Loop
-                </button>
-              ) : activeTab === "compare" ? (
-                <button
-                  type="button"
-                  onClick={handleCompare}
-                  disabled={comparing || !text.trim()}
-                  className="rounded-lg bg-orange-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-orange-400 disabled:opacity-50"
-                >
-                  {comparing ? "Comparing..." : "Compare Models"}
-                </button>
-              ) : (
-                <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#0F0F12]">
+                <h2 className="mb-2 text-base font-extrabold tracking-[-0.02em] text-[#0F0F12]">
+                  Honest Evidence Policy
+                </h2>
+                <ul className="list-disc space-y-1.5 pl-5 text-xs font-medium leading-relaxed text-[#0F0F12]">
+                  <li>
+                    Zero fake dashboard metrics, hardcoded pass rates, or fabricated API request IDs.
+                  </li>
+                  <li>
+                    <strong>Bulbul v4 Flash</strong> and <strong>Bulbul v3</strong> are labeled{" "}
+                    <span className="rounded border border-[#0F0F12] bg-[#00D084] px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                      production
+                    </span>{" "}
+                    models — not an unreleased beta model.
+                  </li>
+                  <li>
+                    Script normalization (Romanised &rarr; native) and equivalent currency formatting are separated from critical factual errors (AM/PM loss, PNR/OTP mutations, pronoun flips).
+                  </li>
+                </ul>
+                <div className="mt-4 flex flex-wrap gap-2.5">
                   <button
                     type="button"
-                    onClick={handleRunLoop}
-                    disabled={loading || verifyingBug || translating || !text.trim()}
-                    className="rounded-lg bg-orange-500 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-orange-400 disabled:opacity-50"
+                    onClick={() => setActiveTab("runner")}
+                    className="rounded-xl border-2 border-[#0F0F12] bg-[#CCFF00] px-4 py-2 text-xs font-extrabold shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
                   >
-                    {loading ? "Running..." : "Run Drift Loop"}
+                    Open Test Runner →
                   </button>
                   <button
                     type="button"
-                    onClick={handleVerifyBug}
-                    disabled={verifyingBug || loading || translating || !text.trim()}
-                    className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-4 py-3 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/25 disabled:opacity-50"
+                    onClick={() => setActiveTab("compare")}
+                    className="rounded-xl border-2 border-[#0F0F12] bg-[#7C3AED] px-4 py-2 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
                   >
-                    {verifyingBug ? "Verifying 3x..." : "Verify Flakiness (3x)"}
+                    Compare Models
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("suite")}
+                    className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] px-4 py-2 text-xs font-bold shadow-[3px_3px_0px_#0F0F12]"
+                  >
+                    Browse 19 Presets
                   </button>
                 </div>
-              )}
-            </div>
-          </section>
-        )}
-
-        {/* RUN A TEST TAB */}
-        {activeTab === "runner" && (
-          <div className="space-y-6">
-            {warnings.length > 0 && (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-4 py-2.5 text-xs text-amber-200">
-                {warnings.map((w, i) => (
-                  <div key={i}>&bull; {w}</div>
-                ))}
               </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-              <section className="space-y-4 lg:col-span-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-                    Round-by-Round Drift &amp; Audio
-                  </h2>
-                  {lastTestId && (
-                    <div className="flex items-center gap-1.5 text-[11px]">
-                      <span className="font-mono text-slate-500">
-                        id: {lastTestId.slice(0, 8)}
-                      </span>
-                      {(["json", "csv", "markdown"] as const).map((fmt) => (
-                        <button
-                          key={fmt}
-                          type="button"
-                          onClick={() => void handleExport(lastTestId, fmt)}
-                          className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-300 hover:bg-slate-800"
-                        >
-                          {fmt === "markdown" ? "MD" : fmt.toUpperCase()}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                {!rounds.length ? (
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-8 text-center text-sm text-slate-400">
-                    No rounds yet. Click <strong>Run Drift Loop</strong> to execute a real Sarvam TTS &rarr; STT test.
-                  </div>
-                ) : (
-                  rounds.map((r) => (
-                    <article
-                      key={r.round}
-                      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4"
-                    >
-                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-white">
-                          Round {r.round}{" "}
-                          <span className="ml-1 text-[11px] font-normal text-slate-400">
-                            {r.model} [{r.model_tier || "production"}]
-                          </span>
-                        </span>
-                        <div className="flex flex-wrap gap-2 text-xs">
-                          <span className="rounded bg-slate-800 px-2 py-0.5 text-orange-300">
-                            WER {r.wer.toFixed(3)}
-                          </span>
-                          <span className="rounded bg-slate-800 px-2 py-0.5 text-sky-300">
-                            CER {r.cer.toFixed(3)}
-                          </span>
-                          <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">
-                            TTS {r.latency_ms} ms
-                          </span>
-                          {r.audio_metadata?.duration_seconds != null && (
-                            <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-400">
-                              {r.audio_metadata.duration_seconds}s WAV
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <p className="mb-3 text-sm text-slate-200">{r.heard}</p>
-
-                      {r.audio && (
-                        <audio
-                          ref={(el) => {
-                            audioRefs.current[`run-${r.round}`] = el;
-                          }}
-                          controls
-                          src={`data:audio/wav;base64,${r.audio}`}
-                          className="mb-3 h-9 w-full"
-                        />
-                      )}
-
-                      {r.errors.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {r.errors.map((err, idx) => (
-                            <button
-                              key={`${r.round}-${idx}`}
-                              type="button"
-                              onClick={() => seekAndPlay(`run-${r.round}`, err.at_seconds)}
-                              className={`rounded-md border px-2 py-1 text-xs transition hover:brightness-125 ${severityBadge(err)}`}
-                              title={err.explanation || "Click to jump audio to this timestamp"}
-                            >
-                              {err.is_harmless_candidate ? "[formatting] " : ""}
-                              {err.category || err.type}: {err.expected || "\u2205"} &rarr;{" "}
-                              {err.heard || "\u2205"}
-                              {err.at_seconds !== null ? ` @ ${err.at_seconds}s` : ""}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="mt-2 font-mono text-[10px] text-slate-500">
-                        TTS req: {r.tts_request_id || "n/a"} &middot; STT req:{" "}
-                        {r.stt_request_id || "n/a"}
-                      </div>
-                    </article>
-                  ))
-                )}
-
-                {bugResult && (
-                  <article className="rounded-xl border border-amber-500/40 bg-amber-950/20 p-4">
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-amber-200">
-                        3-Run Flakiness Verification:{" "}
-                        {bugResult.voice_suspect ? "voice_suspect" : "no consistent failure"}
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("history")}
-                        className="rounded border border-amber-500/40 px-2 py-0.5 text-[11px] text-amber-200 hover:bg-amber-500/20"
-                      >
-                        View Markdown Report
-                      </button>
-                    </div>
-                    <div className="space-y-1 text-xs text-slate-200">
-                      {bugResult.bugs.map((b, i) => (
-                        <div key={i}>
-                          [{b.consistency}] <strong>{b.category || b.type}</strong>:{" "}
-                          <code>{b.expected || "∅"}</code> &rarr; <code>{b.heard || "∅"}</code>
-                          {b.is_harmless_candidate ? " (harmless candidate)" : ""}
-                        </div>
-                      ))}
-                    </div>
-                  </article>
-                )}
-              </section>
-
-              <aside className="space-y-6">
-                <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                  <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">
-                    WER / CER Drift
-                  </h2>
-                  <DriftChart rounds={rounds} />
-                </div>
-
-                <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-                      Sarvam Prism Severity Gate
-                    </h2>
-                    {prism && (
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          prism.critical_risk
-                            ? "bg-rose-500/20 text-rose-200 ring-1 ring-rose-500/40"
-                            : "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
-                        }`}
-                      >
-                        {prism.critical_risk ? "Critical Risk" : "Low Risk"}
-                      </span>
-                    )}
-                  </div>
-                  {prismLoading ? (
-                    <p className="text-xs text-slate-400">
-                      Scoring calibrated risk via sarvam-prism...
-                    </p>
-                  ) : prismError ? (
-                    <p className="text-xs text-amber-300">{prismError}</p>
-                  ) : prism ? (
-                    <div className="space-y-3 text-xs">
-                      {prism.critical_risk && prism.risk_reason && (
-                        <div className="rounded-md border border-rose-500/40 bg-rose-950/30 px-2.5 py-1.5 text-[11px] text-rose-200">
-                          Gate trigger: <code>{prism.risk_reason}</code>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-400">Severity</span>
-                        <span className="font-semibold uppercase text-white">
-                          {prism.severity.label}{" "}
-                          <span className="font-normal text-slate-400">
-                            ({Math.round(prism.severity.confidence * 100)}% conf)
-                          </span>
-                        </span>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex justify-between">
-                          <span className="text-slate-300">Critical Fact Loss</span>
-                          <span className="font-mono text-white">
-                            {Math.round(prism.critical_fact_loss * 100)}%
-                          </span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                          <div
-                            className={`h-full rounded-full ${
-                              prism.critical_fact_loss >= 0.5
-                                ? "bg-rose-500"
-                                : "bg-emerald-400"
-                            }`}
-                            style={{
-                              width: `${Math.max(2, Math.round(prism.critical_fact_loss * 100))}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="flex justify-between">
-                          <span className="text-slate-300">Pronoun / Role Flip</span>
-                          <span className="font-mono text-white">
-                            {Math.round(prism.pronoun_or_role_flip * 100)}%
-                          </span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                          <div
-                            className={`h-full rounded-full ${
-                              prism.pronoun_or_role_flip >= 0.5
-                                ? "bg-amber-400"
-                                : "bg-emerald-400"
-                            }`}
-                            style={{
-                              width: `${Math.max(2, Math.round(prism.pronoun_or_role_flip * 100))}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 border-t border-slate-800 pt-2">
-                        <span className="text-slate-400">Top Category</span>
-                        <span className="rounded bg-slate-800 px-2 py-0.5 font-medium text-sky-300">
-                          {prism.failure_category.choice.replaceAll("_", " ")} (
-                          {Math.round(prism.failure_category.confidence * 100)}%)
-                        </span>
-                      </div>
-
-                      <div className="flex justify-between text-[11px] text-slate-500">
-                        <span>{prism.model}</span>
-                        <span>
-                          {prism.cached ? "cached" : `${prism.latency_ms} ms`}
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-400">
-                      Calibrated fact-loss &amp; severity scores appear automatically
-                      after a drift loop completes.
-                    </p>
-                  )}
-                </div>
-
-                <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                  <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">
-                    Sarvam 105B Diagnosis
-                  </h2>
-                  {analyzing ? (
-                    <p className="text-xs text-slate-400">Analyzing drift...</p>
-                  ) : diagnosis ? (
-                    <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-200">
-                      {diagnosis}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-400">
-                      Diagnosis appears automatically after a drift loop completes.
-                    </p>
-                  )}
-                </div>
-
-                <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-                      Mayura Meaning Check (EN)
-                    </h2>
-                    {backTranslation && (
-                      <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-sky-300">
-                        {backTranslation.cached ? "cached" : `${backTranslation.latencyMs} ms`}
-                      </span>
-                    )}
-                  </div>
-                  {backTranslating ? (
-                    <p className="text-xs text-slate-400">
-                      Back-translating final round to English via mayura:v1...
-                    </p>
-                  ) : backTranslateError ? (
-                    <p className="text-xs text-amber-300">{backTranslateError}</p>
-                  ) : backTranslation ? (
-                    <p className="text-sm leading-relaxed text-slate-200">
-                      {backTranslation.text}
-                    </p>
-                  ) : (
-                    <p className="text-xs text-slate-400">
-                      {language === "en-IN"
-                        ? "Select any Indian language to back-translate the final round to English."
-                        : "Final round English back-translation appears automatically after a drift loop."}
-                    </p>
-                  )}
-                </div>
-              </aside>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* 3-RUN FLAKINESS VERIFIER TAB (kept mounted to preserve completed audio/reports) */}
-        <div className={activeTab === "verifier" ? "" : "hidden"}>
-          <BugVerifier
-            text={text}
-            language={language}
-            model={model}
-            speaker={speaker}
-            pace={pace}
-            enablePreprocessing={enablePreprocessing}
-            useCache={useCache}
-            caseId={selectedCaseId || undefined}
-            adminToken={accessMode === "reviewer" ? adminToken : undefined}
-            onCompleted={(res) => {
-              setBugResult(res);
-              setLastTestId(res.test_id);
-              setSelectedTestId(res.test_id);
-              void refreshHistoryAndEvals();
-              void refreshCasesCoverage();
-            }}
-          />
-        </div>
+          {/* HERO WORKBENCH: RUN A TEST */}
+          {activeTab === "runner" && (
+            <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
+              {sharedControls}
 
-        {/* DICTATE A/B TAB (kept mounted to preserve completed comparison) */}
-        <div className={activeTab === "dictate" ? "" : "hidden"}>
-          <DictateCompare
-            text={text}
-            language={language}
-            model={model}
-            speaker={speaker}
-            pace={pace}
-            enablePreprocessing={enablePreprocessing}
-            useCache={useCache}
-          />
-        </div>
-
-        {/* DOCUMENT AI SCAN-TO-VOICE TAB (kept mounted to preserve extraction) */}
-        <div className={activeTab === "docai" ? "" : "hidden"}>
-          <DocToVoice
-            defaultLanguage={language}
-            useCache={useCache}
-            onLoadIntoLoop={(extractedText, docLang) => {
-              setSelectedCaseId("");
-              setLanguage(docLang);
-              setText(extractedText);
-              setActiveTab("runner");
-            }}
-          />
-        </div>
-
-        {/* MODEL COMPARISON TAB */}
-        {activeTab === "compare" && (
-          <div className="space-y-6">
-            {!compareResult ? (
-              <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/40 p-8 text-center text-sm text-slate-400">
-                Select a <strong>Baseline Model</strong> and <strong>Candidate Model</strong> above, then click{" "}
-                <strong>Compare Models</strong> to measure latency, WER, CER, and drift deltas side-by-side.
-              </div>
-            ) : (
-              <>
-                {compareResult.warnings && compareResult.warnings.length > 0 && (
-                  <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-4 py-2.5 text-xs text-amber-200">
-                    {compareResult.warnings.map((w, i) => (
+              <div className="min-w-0 flex-1 space-y-5">
+                {warnings.length > 0 && (
+                  <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FFB800]/30 px-4 py-2.5 text-xs font-bold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12]">
+                    {warnings.map((w, i) => (
                       <div key={i}>&bull; {w}</div>
                     ))}
                   </div>
                 )}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                    <div className="text-xs text-slate-400">WER Delta (Cand &minus; Base)</div>
-                    <div className="mt-1 text-xl font-bold text-white">
-                      {compareResult.deltas.wer_delta_candidate_minus_baseline >= 0 ? "+" : ""}
-                      {compareResult.deltas.wer_delta_candidate_minus_baseline}
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                    <div className="text-xs text-slate-400">CER Delta (Cand &minus; Base)</div>
-                    <div className="mt-1 text-xl font-bold text-white">
-                      {compareResult.deltas.cer_delta_candidate_minus_baseline >= 0 ? "+" : ""}
-                      {compareResult.deltas.cer_delta_candidate_minus_baseline}
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                    <div className="text-xs text-slate-400">TTS Latency Delta</div>
-                    <div className="mt-1 text-xl font-bold text-white">
-                      {compareResult.deltas.tts_latency_delta_ms >= 0 ? "+" : ""}
-                      {compareResult.deltas.tts_latency_delta_ms} ms
-                    </div>
-                  </div>
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                    <div className="text-xs text-slate-400">Drift Delta (R1&rarr;Rn)</div>
-                    <div className="mt-1 text-xl font-bold text-white">
-                      {compareResult.deltas.drift_delta >= 0 ? "+" : ""}
-                      {compareResult.deltas.drift_delta}
-                    </div>
-                  </div>
-                </div>
 
-                <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                  <DriftChart
-                    rounds={compareResult.candidate.rounds}
-                    baselineRounds={compareResult.baseline.rounds}
-                    candidateLabel={`${compareResult.candidate.model} WER`}
-                    baselineLabel={`${compareResult.baseline.model} WER`}
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                  {[
-                    { title: "Baseline", data: compareResult.baseline },
-                    { title: "Candidate", data: compareResult.candidate },
-                  ].map(({ title, data }) => (
-                    <section
-                      key={title}
-                      className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-white">
-                          {title}: {data.model}{" "}
-                          <span className="text-xs font-normal text-slate-400">
-                            [{data.model_tier}]
+                {!rounds.length ? (
+                  /* Bento Showcase Empty State */
+                  <div className="space-y-5">
+                    <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#0F0F12] sm:p-6">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="max-w-xl">
+                          <span className="inline-block rounded-full border-2 border-[#0F0F12] bg-[#CCFF00] px-2.5 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider shadow-[2px_2px_0px_#0F0F12]">
+                            7-Product Audio QA Studio
                           </span>
-                        </h3>
-                        <span className="text-xs text-slate-400">
-                          avg WER {data.summary.avg_wer} &middot; avg{" "}
-                          {data.summary.avg_tts_latency_ms} ms
+                          <h2 className="mt-3 text-2xl font-extrabold leading-[1.08] tracking-[-0.03em] text-[#0F0F12] sm:text-3xl">
+                            Break Indian voice pipelines before users do.
+                          </h2>
+                          <p className="mt-2 text-xs font-medium leading-relaxed text-[#52525B] sm:text-sm">
+                            Run multi-round TTS &rarr; STT telephone loops, score calibrated factual risk with Sarvam Prism, and catch silent AM/PM drops masked by misleading WER.
+                          </p>
+                        </div>
+                        <span className="rounded-full border-2 border-[#0F0F12] bg-[#00D084] px-3 py-1 font-mono text-[10px] font-extrabold uppercase shadow-[2px_2px_0px_#0F0F12]">
+                          DISK CACHE ON
                         </span>
                       </div>
-                      {data.rounds.map((r) => (
-                        <div
-                          key={`${title}-${r.round}`}
-                          className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs"
-                        >
-                          <div className="mb-1 flex justify-between text-slate-400">
-                            <span>Round {r.round}</span>
-                            <span>
-                              WER {r.wer.toFixed(3)} &middot; {r.latency_ms} ms
+
+                      {/* 4-chip live pipeline flow */}
+                      <div className="mt-5 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-3">
+                        {PIPELINE_STEPS.map((step, idx) => (
+                          <div key={step.label} className="flex items-center gap-2">
+                            <span
+                              className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-[11px] font-extrabold shadow-[2px_2px_0px_#0F0F12] ${step.tone}`}
+                            >
+                              {step.label}
                             </span>
+                            {idx < PIPELINE_STEPS.length - 1 && (
+                              <span className="font-mono text-sm font-extrabold text-[#0F0F12]">
+                                &rarr;
+                              </span>
+                            )}
                           </div>
-                          <p className="mb-2 text-slate-200">{r.heard}</p>
-                          {r.audio && (
-                            <audio
-                              controls
-                              src={`data:audio/wav;base64,${r.audio}`}
-                              className="h-8 w-full"
-                            />
+                        ))}
+                      </div>
+
+                      {/* 3 color-accented quick-load Bento cards */}
+                      <div className="mt-5 grid grid-cols-1 gap-3.5 md:grid-cols-3">
+                        {QUICK_START_CARDS.map((card) => {
+                          const active = selectedCaseId === card.caseId;
+                          return (
+                            <button
+                              key={card.caseId}
+                              type="button"
+                              onClick={() => handleQuickLoadPreset(card.caseId)}
+                              className={`group flex flex-col overflow-hidden rounded-2xl border-2 border-[#0F0F12] text-left shadow-[4px_4px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${card.cardBg} ${
+                                active ? "ring-2 ring-[#7C3AED] ring-offset-2 ring-offset-[#FFFFFF]" : ""
+                              }`}
+                            >
+                              <div
+                                className={`flex w-full items-center justify-between border-b-2 border-[#0F0F12] px-3 py-1.5 font-mono text-[10px] font-extrabold ${card.accentBar}`}
+                              >
+                                <span>{card.badge}</span>
+                                <span>{card.locale}</span>
+                              </div>
+                              <div className="p-3.5">
+                                <div className="text-sm font-extrabold tracking-[-0.01em] text-[#0F0F12]">
+                                  {card.title}
+                                </div>
+                                <p className="mt-1 text-xs font-medium leading-relaxed text-[#52525B]">
+                                  {card.detail}
+                                </p>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                      <PrismGateCard prism={null} loading={false} error={null} />
+                      <section className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                        <h2 className="mb-3 font-mono text-xs font-extrabold uppercase tracking-widest text-[#0F0F12]">
+                          WER / CER Drift
+                        </h2>
+                        <DriftChart rounds={[]} />
+                      </section>
+                    </div>
+                  </div>
+                ) : (
+                  /* Populated Bento Results Canvas */
+                  <>
+                    {/* Executive Verdict Banner */}
+                    <section
+                      aria-label="Executive run verdict"
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-[#0F0F12] p-4 shadow-[4px_4px_0px_#0F0F12] ${
+                        prism?.critical_risk
+                          ? "bg-[#FF3B5C] text-white"
+                          : prism
+                            ? "bg-[#00D084] text-[#0F0F12]"
+                            : "bg-[#CCFF00] text-[#0F0F12]"
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="rounded-full border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1 font-mono text-xs font-extrabold uppercase text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12]">
+                          {prism?.critical_risk
+                            ? "CRITICAL FACTUAL RISK"
+                            : prism
+                              ? criticalDiffCount === 0 && harmlessDiffCount > 0
+                                ? "HARMLESS FORMATTING DRIFT"
+                                : "LOW RISK / VERIFIED"
+                              : prismLoading
+                                ? "SCORING PRISM..."
+                                : "LOOP COMPLETE"}
+                        </span>
+                        {cachedHit !== null && (
+                          <span className="rounded-full border-2 border-[#0F0F12] bg-[#0F0F12] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#CCFF00]">
+                            {cachedHit ? "CACHE HIT · 0 CREDITS" : "LIVE API"}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-3 font-mono text-xs font-extrabold">
+                        <span className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 text-[#0F0F12]">
+                          WER {lastRound ? lastRound.wer.toFixed(3) : "—"}
+                        </span>
+                        <span className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 text-[#0F0F12]">
+                          CER {lastRound ? lastRound.cer.toFixed(3) : "—"}
+                        </span>
+                        <span className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 text-[#C81E3E]">
+                          CRIT {criticalDiffCount}
+                        </span>
+                        <span className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 text-[#B45309]">
+                          FMT {harmlessDiffCount}
+                        </span>
+                      </div>
+                    </section>
+
+                    <PrismGateCard
+                      prism={prism}
+                      loading={prismLoading}
+                      error={prismError}
+                    />
+
+                    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                      <section className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                        <h2 className="mb-2.5 font-mono text-xs font-extrabold uppercase tracking-widest text-[#0F0F12]">
+                          Sarvam 105B Diagnosis
+                        </h2>
+                        {analyzing ? (
+                          <p className="font-mono text-xs font-semibold text-[#52525B]">
+                            Analyzing drift...
+                          </p>
+                        ) : diagnosis ? (
+                          <div className="whitespace-pre-wrap text-xs font-medium leading-relaxed text-[#0F0F12]">
+                            {diagnosis}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-[#52525B]">
+                            Diagnosis appears automatically after a drift loop completes.
+                          </p>
+                        )}
+                      </section>
+
+                      <section className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                        <div className="mb-2.5 flex items-center justify-between gap-2">
+                          <h2 className="font-mono text-xs font-extrabold uppercase tracking-widest text-[#0F0F12]">
+                            Mayura EN Meaning Check
+                          </h2>
+                          {backTranslation && (
+                            <span className="rounded-full border-2 border-[#0F0F12] bg-[#FFB800]/45 px-2.5 py-0.5 font-mono text-[10px] font-bold">
+                              {backTranslation.cached
+                                ? "CACHED"
+                                : `${backTranslation.latencyMs} ms`}
+                            </span>
                           )}
                         </div>
-                      ))}
+                        {backTranslating ? (
+                          <p className="font-mono text-xs font-semibold text-[#52525B]">
+                            Back-translating final round via mayura:v1...
+                          </p>
+                        ) : backTranslateError ? (
+                          <p className="text-xs font-bold text-[#C81E3E]">
+                            {backTranslateError}
+                          </p>
+                        ) : backTranslation ? (
+                          <p className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-3 text-sm font-semibold leading-relaxed text-[#0F0F12]">
+                            {backTranslation.text}
+                          </p>
+                        ) : (
+                          <p className="text-xs text-[#52525B]">
+                            {language === "en-IN"
+                              ? "Select any Indian language to back-translate the final round to English."
+                              : "Final round English back-translation appears automatically after a drift loop."}
+                          </p>
+                        )}
+                      </section>
+                    </div>
+
+                    <section className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                      <h2 className="mb-3 font-mono text-xs font-extrabold uppercase tracking-widest text-[#0F0F12]">
+                        WER / CER Drift Curve
+                      </h2>
+                      <DriftChart rounds={rounds} />
                     </section>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        )}
 
-        {/* MULTILINGUAL TEST SUITE TAB */}
-        {activeTab === "suite" && (
-          <SuiteTable
-            cases={cases}
-            coverage={coverage}
-            onLoadCase={(tc) => {
-              handleSelectCase(tc.id);
-              setActiveTab("runner");
-            }}
-          />
-        )}
+                    <RoundTimeline
+                      rounds={rounds}
+                      lastTestId={lastTestId}
+                      onExport={(id, fmt) => void handleExport(id, fmt)}
+                      onSeekAndPlay={seekAndPlay}
+                      registerAudioRef={(key, el) => {
+                        audioRefs.current[key] = el;
+                      }}
+                    />
 
-        {/* DRIFT & AUDIO ANALYSIS TAB */}
-        {activeTab === "drift" && (
-          <div className="space-y-6">
-            <div>
-              <h2 className="text-lg font-semibold text-white">
-                Drift Taxonomy &amp; Audio Comparison
-              </h2>
-              <p className="text-xs text-slate-400">
-                Distinguishes critical factual errors (time markers, numbers, pronouns) from harmless formatting or script conversion.
-              </p>
-            </div>
-            {!allErrors.length ? (
-              <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/40 p-8 text-center text-sm text-slate-400">
-                Run a test first to inspect categorized drift findings and jump to error timestamps.
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/60">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-800 text-slate-400">
-                    <tr>
-                      <th className="px-4 py-3">Round</th>
-                      <th className="px-4 py-3">Category</th>
-                      <th className="px-4 py-3">Severity</th>
-                      <th className="px-4 py-3">Expected &rarr; Heard</th>
-                      <th className="px-4 py-3">Timestamp</th>
-                      <th className="px-4 py-3">Explanation</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/70 text-slate-200">
-                    {allErrors.map((e) => (
-                      <tr key={e.key}>
-                        <td className="px-4 py-3">R{e.round}</td>
-                        <td className="px-4 py-3 font-mono text-[11px]">
-                          {e.category || e.type}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`rounded border px-2 py-0.5 text-[10px] ${severityBadge(e)}`}
+                    {bugResult && (
+                      <article className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFB800]/30 p-4 shadow-[4px_4px_0px_#0F0F12]">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-xs font-extrabold text-[#0F0F12]">
+                            3-Run Flakiness Verification:{" "}
+                            <span className="font-mono uppercase">
+                              {bugResult.voice_suspect
+                                ? "voice_suspect"
+                                : "no consistent failure"}
+                            </span>
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("history")}
+                            className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-bold hover:bg-[#CCFF00]"
                           >
-                            {e.is_harmless_candidate ? "harmless?" : e.severity || "warning"}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 font-mono text-[11px]">
-                          {e.expected || "∅"} &rarr; {e.heard || "∅"}
-                        </td>
-                        <td className="px-4 py-3">
-                          {e.at_seconds !== null ? `${e.at_seconds}s` : "—"}
-                        </td>
-                        <td className="px-4 py-3 text-slate-400">{e.explanation || "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                            View Markdown Report
+                          </button>
+                        </div>
+                        <div className="space-y-1 font-mono text-[11px] font-semibold text-[#0F0F12]">
+                          {bugResult.bugs.map((b, i) => (
+                            <div key={i}>
+                              [{b.consistency}] <strong>{b.category || b.type}</strong>:{" "}
+                              {b.expected || "∅"} &rarr; {b.heard || "∅"}
+                              {b.is_harmless_candidate ? " (harmless?)" : ""}
+                            </div>
+                          ))}
+                        </div>
+                      </article>
+                    )}
+                  </>
+                )}
               </div>
-            )}
+            </div>
+          )}
+
+          {showSharedControls && activeTab !== "runner" && (
+            <div className="mb-5">{sharedControls}</div>
+          )}
+
+          <div className={activeTab === "verifier" ? "" : "hidden"}>
+            <BugVerifier
+              text={text}
+              language={language}
+              model={model}
+              speaker={speaker}
+              pace={pace}
+              enablePreprocessing={enablePreprocessing}
+              useCache={useCache}
+              caseId={selectedCaseId || undefined}
+              adminToken={accessMode === "reviewer" ? adminToken : undefined}
+              onCompleted={(res) => {
+                setBugResult(res);
+                setLastTestId(res.test_id);
+                setSelectedTestId(res.test_id);
+                void refreshHistoryAndEvals();
+                void refreshCasesCoverage();
+              }}
+            />
           </div>
-        )}
 
-        {/* HISTORY, EVAL & REPORTS TAB */}
-        {activeTab === "history" && (
-          <HistoryAndEval
-            accessMode={accessMode}
-            history={history}
-            evaluations={evaluations}
-            selectedTestId={selectedTestId}
-            onSelectTestId={setSelectedTestId}
-            onDeleteRun={handleDeleteRun}
-            onExport={handleExport}
-            onRefresh={() => void refreshHistoryAndEvals()}
-            onSubmitEval={handleSubmitEval}
-            bugReportMarkdown={bugResult?.report || ""}
-          />
-        )}
+          <div className={activeTab === "dictate" ? "" : "hidden"}>
+            <DictateCompare
+              text={text}
+              language={language}
+              model={model}
+              speaker={speaker}
+              pace={pace}
+              enablePreprocessing={enablePreprocessing}
+              useCache={useCache}
+            />
+          </div>
 
-        {/* SYSTEM / API STATUS TAB */}
-        {activeTab === "status" && (
-          <StatusPanel
-            status={statusData}
-            loading={statusLoading}
-            error={statusError}
-            accessMode={accessMode}
-            onRefresh={() => void refreshStatus()}
-            onPruneCache={handlePruneCache}
-          />
-        )}
+          <div className={activeTab === "docai" ? "" : "hidden"}>
+            <DocToVoice
+              defaultLanguage={language}
+              useCache={useCache}
+              onLoadIntoLoop={(extractedText, docLang) => {
+                setSelectedCaseId("");
+                setLanguage(docLang);
+                setText(extractedText);
+                setActiveTab("runner");
+                pulseRunCta();
+              }}
+            />
+          </div>
+
+          {activeTab === "compare" && (
+            <div className="space-y-5">
+              {!compareResult ? (
+                <div className="rounded-2xl border-2 border-dashed border-[#0F0F12]/40 bg-[#F0ECE1] p-8 text-center text-xs font-semibold text-[#52525B]">
+                  Select a <strong className="text-[#0F0F12]">Baseline Model</strong> and{" "}
+                  <strong className="text-[#0F0F12]">Candidate Model</strong> above, then click{" "}
+                  <strong className="text-[#0F0F12]">Compare Models →</strong>.
+                </div>
+              ) : (
+                <>
+                  {compareResult.warnings && compareResult.warnings.length > 0 && (
+                    <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FFB800]/30 px-4 py-2.5 text-xs font-bold text-[#0F0F12]">
+                      {compareResult.warnings.map((w, i) => (
+                        <div key={i}>&bull; {w}</div>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                      <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+                        WER Delta
+                      </div>
+                      <div className="mt-1 font-mono text-2xl font-extrabold">
+                        {compareResult.deltas.wer_delta_candidate_minus_baseline >= 0 ? "+" : ""}
+                        {compareResult.deltas.wer_delta_candidate_minus_baseline}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                      <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+                        CER Delta
+                      </div>
+                      <div className="mt-1 font-mono text-2xl font-extrabold">
+                        {compareResult.deltas.cer_delta_candidate_minus_baseline >= 0 ? "+" : ""}
+                        {compareResult.deltas.cer_delta_candidate_minus_baseline}
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#CCFF00] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                      <div className="font-mono text-[10px] font-bold uppercase text-[#0F0F12]">
+                        Latency Delta
+                      </div>
+                      <div className="mt-1 font-mono text-2xl font-extrabold">
+                        {compareResult.deltas.tts_latency_delta_ms >= 0 ? "+" : ""}
+                        {compareResult.deltas.tts_latency_delta_ms} ms
+                      </div>
+                    </div>
+                    <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                      <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+                        Drift Delta
+                      </div>
+                      <div className="mt-1 font-mono text-2xl font-extrabold">
+                        {compareResult.deltas.drift_delta >= 0 ? "+" : ""}
+                        {compareResult.deltas.drift_delta}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                    <DriftChart
+                      rounds={compareResult.candidate.rounds}
+                      baselineRounds={compareResult.baseline.rounds}
+                      candidateLabel={`${compareResult.candidate.model} WER`}
+                      baselineLabel={`${compareResult.baseline.model} WER`}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                    {[
+                      { title: "Baseline", data: compareResult.baseline },
+                      { title: "Candidate", data: compareResult.candidate },
+                    ].map(({ title, data }) => (
+                      <section
+                        key={title}
+                        className="space-y-3 rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-sm font-extrabold">
+                            {title}: {data.model}{" "}
+                            <span className="font-mono text-[10px] font-semibold text-[#52525B]">
+                              [{data.model_tier}]
+                            </span>
+                          </h3>
+                          <span className="font-mono text-[11px] font-bold text-[#52525B]">
+                            WER {data.summary.avg_wer} &middot;{" "}
+                            {data.summary.avg_tts_latency_ms} ms
+                          </span>
+                        </div>
+                        {data.rounds.map((r) => (
+                          <div
+                            key={`${title}-${r.round}`}
+                            className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-3 text-xs"
+                          >
+                            <div className="mb-1 flex justify-between font-mono text-[11px] font-bold text-[#52525B]">
+                              <span>Round {r.round}</span>
+                              <span>
+                                WER {r.wer.toFixed(3)} &middot; {r.latency_ms} ms
+                              </span>
+                            </div>
+                            <p className="mb-2 font-semibold text-[#0F0F12]">{r.heard}</p>
+                            {r.audio && (
+                              <audio
+                                controls
+                                src={`data:audio/wav;base64,${r.audio}`}
+                                className="h-9 w-full"
+                              />
+                            )}
+                          </div>
+                        ))}
+                      </section>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {activeTab === "suite" && (
+            <SuiteTable
+              cases={cases}
+              coverage={coverage}
+              onLoadCase={(tc) => handleQuickLoadPreset(tc.id)}
+            />
+          )}
+
+          {activeTab === "drift" && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-lg font-extrabold tracking-[-0.02em] text-[#0F0F12]">
+                  Drift Taxonomy &amp; Audio Comparison
+                </h2>
+                <p className="mt-0.5 text-xs font-medium text-[#52525B]">
+                  Distinguishes critical factual errors (time markers, numbers, pronouns) from harmless formatting or script conversion.
+                </p>
+              </div>
+              {!allErrors.length ? (
+                <div className="rounded-2xl border-2 border-dashed border-[#0F0F12]/40 bg-[#F0ECE1] p-8 text-center text-xs font-semibold text-[#52525B]">
+                  Run a test first to inspect categorized drift findings and jump to error timestamps.
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] shadow-[4px_4px_0px_#0F0F12]">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b-2 border-[#0F0F12] bg-[#F0ECE1] font-mono text-[11px] uppercase">
+                      <tr>
+                        <th className="px-4 py-3 font-extrabold">Round</th>
+                        <th className="px-4 py-3 font-extrabold">Category</th>
+                        <th className="px-4 py-3 font-extrabold">Severity</th>
+                        <th className="px-4 py-3 font-extrabold">Expected &rarr; Heard</th>
+                        <th className="px-4 py-3 font-extrabold">Time</th>
+                        <th className="px-4 py-3 font-extrabold">Explanation</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y-2 divide-[#F0ECE1] text-[#0F0F12]">
+                      {allErrors.map((e) => (
+                        <tr key={e.key} className="hover:bg-[#F6F4EC]">
+                          <td className="px-4 py-3 font-mono font-bold">R{e.round}</td>
+                          <td className="px-4 py-3 font-mono text-[11px] font-bold">
+                            {e.category || e.type}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`rounded-full border border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase ${
+                                e.is_harmless_candidate
+                                  ? "bg-[#FFB800]/45 text-[#0F0F12]"
+                                  : "bg-[#FF3B5C] text-white"
+                              }`}
+                            >
+                              {e.is_harmless_candidate ? "harmless?" : e.severity || "warning"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[11px] font-semibold">
+                            {e.expected || "∅"} &rarr; {e.heard || "∅"}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[11px]">
+                            {e.at_seconds !== null ? `${e.at_seconds}s` : "—"}
+                          </td>
+                          <td className="px-4 py-3 text-[#52525B]">
+                            {e.explanation || "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === "history" && (
+            <HistoryAndEval
+              accessMode={accessMode}
+              history={history}
+              evaluations={evaluations}
+              selectedTestId={selectedTestId}
+              onSelectTestId={setSelectedTestId}
+              onDeleteRun={handleDeleteRun}
+              onExport={handleExport}
+              onRefresh={() => void refreshHistoryAndEvals()}
+              onSubmitEval={handleSubmitEval}
+              bugReportMarkdown={bugResult?.report || ""}
+            />
+          )}
+
+          {activeTab === "status" && (
+            <StatusPanel
+              status={statusData}
+              loading={statusLoading}
+              error={statusError}
+              accessMode={accessMode}
+              onRefresh={() => void refreshStatus()}
+              onPruneCache={handlePruneCache}
+            />
+          )}
+        </main>
       </div>
-    </main>
+    </div>
   );
 }

@@ -18,11 +18,13 @@ export function StatusPanel({
   onPruneCache?: () => Promise<void>;
 }) {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-white">System &amp; API Status</h2>
-          <p className="text-xs text-slate-400">
+          <h2 className="text-lg font-extrabold tracking-[-0.02em] text-[#0F0F12]">
+            System &amp; API Status
+          </h2>
+          <p className="mt-0.5 text-xs font-medium text-[#52525B]">
             Live readiness reported directly by the EchoBreak backend (no secrets exposed).
           </p>
         </div>
@@ -30,7 +32,7 @@ export function StatusPanel({
           type="button"
           onClick={onRefresh}
           disabled={loading}
-          className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+          className="rounded-xl border-2 border-[#0F0F12] bg-[#CCFF00] px-3.5 py-1.5 text-xs font-extrabold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:opacity-50"
         >
           {loading ? "Checking..." : "Refresh Status"}
         </button>
@@ -39,136 +41,154 @@ export function StatusPanel({
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200"
+          className="rounded-xl border-2 border-[#0F0F12] bg-[#FF3B5C] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
         >
           {error}
         </div>
       )}
 
       {!status ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-sm text-slate-400">
-          Backend status not loaded yet. Note: if pointing to an older deployed backend, upgrade the backend to v0.3.0 to expose <code>/api/status</code>.
+        <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-6 text-xs font-semibold text-[#52525B] shadow-[4px_4px_0px_#0F0F12]">
+          Backend status not loaded yet. Note: if pointing to an older deployed backend, upgrade the backend to v0.3.0 to expose <code className="font-mono font-bold text-[#0F0F12]">/api/status</code>.
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-              <div className="text-xs text-slate-400">API Version</div>
-              <div className="mt-1 text-lg font-semibold text-white">v{status.version}</div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+              <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+                API Version
+              </div>
+              <div className="mt-1 font-mono text-2xl font-extrabold text-[#0F0F12]">
+                v{status.version}
+              </div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-              <div className="text-xs text-slate-400">Sarvam API Key</div>
-              <div
-                className={`mt-1 text-sm font-semibold ${
-                  status.api_key_configured ? "text-emerald-300" : "text-amber-300"
-                }`}
-              >
+            <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#00D084]/25 p-4 shadow-[4px_4px_0px_#0F0F12]">
+              <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+                Sarvam API Key
+              </div>
+              <div className="mt-1 text-lg font-extrabold text-[#0F0F12]">
                 {status.api_key_configured ? "Configured" : "BLOCKED (missing)"}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-              <div className="text-xs text-slate-400">Beta / Preview TTS</div>
-              <div
-                className={`mt-1 text-sm font-semibold ${
-                  status.preview_tts_configured ? "text-sky-300" : "text-amber-300"
-                }`}
-              >
+            <div
+              className={`rounded-2xl border-2 border-[#0F0F12] p-4 shadow-[4px_4px_0px_#0F0F12] ${
+                status.preview_tts_configured ? "bg-[#CCFF00]/60" : "bg-[#FFB800]/35"
+              }`}
+            >
+              <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+                Beta / Preview TTS
+              </div>
+              <div className="mt-1 font-mono text-lg font-extrabold text-[#0F0F12]">
                 {status.preview_tts_status}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-              <div className="text-xs text-slate-400">Rate Limit</div>
-              <div className="mt-1 text-sm font-semibold text-white">
-                {status.rate_limit.max_requests} req / {status.rate_limit.window_seconds}s
+            <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+              <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+                Rate Limit
+              </div>
+              <div className="mt-1 font-mono text-lg font-extrabold text-[#0F0F12]">
+                {status.rate_limit.max_requests} / {status.rate_limit.window_seconds}s
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 text-xs text-amber-200">
-            <strong>Preview Model Status:</strong> {status.preview_tts_note}
+          <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFB800]/30 px-4 py-3 text-xs font-bold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12]">
+            <span className="font-mono uppercase">Preview Model Status:</span>{" "}
+            {status.preview_tts_note}
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/60">
+          <div className="overflow-x-auto rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] shadow-[4px_4px_0px_#0F0F12]">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800 text-slate-400">
+              <thead className="border-b-2 border-[#0F0F12] bg-[#F0ECE1] font-mono text-[11px] uppercase">
                 <tr>
-                  <th className="px-4 py-3">Product</th>
-                  <th className="px-4 py-3">Models</th>
-                  <th className="px-4 py-3">Tier</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Notes</th>
+                  <th className="px-4 py-3 font-extrabold">Product</th>
+                  <th className="px-4 py-3 font-extrabold">Models</th>
+                  <th className="px-4 py-3 font-extrabold">Tier</th>
+                  <th className="px-4 py-3 font-extrabold">Status</th>
+                  <th className="px-4 py-3 font-extrabold">Notes</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70 text-slate-200">
+              <tbody className="divide-y-2 divide-[#F0ECE1] text-[#0F0F12]">
                 {status.products.map((p) => (
                   <tr key={p.name}>
-                    <td className="px-4 py-3 font-medium text-white">{p.name}</td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-sky-300">
+                    <td className="px-4 py-3 font-bold">{p.name}</td>
+                    <td className="px-4 py-3 font-mono text-[11px] font-extrabold text-[#7C3AED]">
                       {p.models.join(", ")}
                     </td>
-                    <td className="px-4 py-3">{p.tier}</td>
+                    <td className="px-4 py-3 font-medium text-[#52525B]">{p.tier}</td>
                     <td className="px-4 py-3">
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                        className={`rounded-full border border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase ${
                           p.status.startsWith("ready")
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-amber-500/15 text-amber-300"
+                            ? "bg-[#00D084] text-[#0F0F12]"
+                            : "bg-[#FFB800] text-[#0F0F12]"
                         }`}
                       >
                         {p.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-slate-400">{p.notes || "—"}</td>
+                    <td className="px-4 py-3 text-[#52525B]">{p.notes || "—"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
-            <div className="mb-1 font-medium text-white">Allowed CORS Origins</div>
-            <div className="font-mono text-[11px] text-slate-400">
+          <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 text-xs shadow-[4px_4px_0px_#0F0F12]">
+            <div className="mb-1 font-extrabold text-[#0F0F12]">Allowed CORS Origins</div>
+            <div className="font-mono text-[11px] font-semibold text-[#52525B]">
               {status.allowed_origins.join(", ")}
             </div>
           </div>
 
           {status.access_control && (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
-              <div className="mb-1 font-medium text-white">Access Control &amp; Evaluation Trust</div>
-              <div>
+            <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 text-xs shadow-[4px_4px_0px_#0F0F12]">
+              <div className="mb-1 font-extrabold text-[#0F0F12]">
+                Access Control &amp; Evaluation Trust
+              </div>
+              <div className="font-medium">
                 Admin auth:{" "}
-                <strong className={status.access_control.admin_auth_configured ? "text-emerald-300" : "text-amber-300"}>
+                <strong className={status.access_control.admin_auth_configured ? "text-[#047857]" : "text-[#B45309]"}>
                   {status.access_control.admin_auth_configured ? "Configured" : "Not configured"}
                 </strong>{" "}
-                &middot; Demo mode: <strong>{status.access_control.demo_mode ? "ON" : "OFF"}</strong>{" "}
+                &middot; Demo mode:{" "}
+                <strong className="font-mono">
+                  {status.access_control.demo_mode ? "ON" : "OFF"}
+                </strong>{" "}
                 &middot; Trusted proxy hops:{" "}
-                <strong>{status.rate_limit.trusted_proxy_count ?? 0}</strong>
+                <strong className="font-mono">
+                  {status.rate_limit.trusted_proxy_count ?? 0}
+                </strong>
               </div>
-              <div className="mt-1 text-slate-400">{status.access_control.eval_trust_note}</div>
+              <div className="mt-1 text-[#52525B]">
+                {status.access_control.eval_trust_note}
+              </div>
             </div>
           )}
 
           {status.cache && (
-            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
+            <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 text-xs shadow-[4px_4px_0px_#0F0F12]">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="font-medium text-white">Audio Cache Retention</span>
+                <span className="font-extrabold text-[#0F0F12]">
+                  Audio Cache Retention
+                </span>
                 {accessMode === "reviewer" && onPruneCache && (
                   <button
                     type="button"
                     disabled={loading}
                     onClick={() => void onPruneCache()}
-                    className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                    className="rounded-lg border-2 border-[#0F0F12] bg-[#F0ECE1] px-2.5 py-0.5 text-[11px] font-bold hover:bg-[#CCFF00] disabled:opacity-50"
                   >
                     {loading ? "Working..." : "Prune Expired Cache"}
                   </button>
                 )}
               </div>
-              <div>
-                Entries: <strong>{status.cache.entry_count}</strong> / {status.cache.max_entries}{" "}
-                &middot; TTL: <strong>{status.cache.ttl_seconds}s</strong> &middot; Size:{" "}
-                <strong>{(status.cache.total_bytes / 1024).toFixed(1)} KB</strong>
+              <div className="font-mono text-[11px] font-bold">
+                Entries: {status.cache.entry_count} / {status.cache.max_entries} &middot;
+                TTL: {status.cache.ttl_seconds}s &middot; Size:{" "}
+                {(status.cache.total_bytes / 1024).toFixed(1)} KB
               </div>
-              <div className="mt-1 text-slate-400">{status.cache.retention_note}</div>
+              <div className="mt-1 text-[#52525B]">{status.cache.retention_note}</div>
             </div>
           )}
         </>
