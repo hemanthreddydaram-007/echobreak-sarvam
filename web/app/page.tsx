@@ -86,6 +86,22 @@ const QUICK_START_CARDS = [
   },
 ];
 
+const NETWORK_ERROR_MSG =
+  "Could not reach the backend (Render may be waking up from sleep). Click Retry in a few seconds.";
+
+function formatError(err: unknown, fallback: string): string {
+  if (err instanceof Error) {
+    if (
+      /failed to fetch|networkerror|load failed/i.test(err.message) ||
+      (err.name === "TypeError" && /fetch/i.test(err.message))
+    ) {
+      return NETWORK_ERROR_MSG;
+    }
+    return err.message;
+  }
+  return fallback;
+}
+
 const PIPELINE_STEPS = [
   { label: "Bulbul TTS", tone: "bg-[#CCFF00]" },
   { label: "Saaras / Dictate", tone: "bg-[#FFFFFF]" },
@@ -147,6 +163,7 @@ export default function HomePage() {
   const [backTranslateError, setBackTranslateError] = useState<string | null>(null);
 
   const [wakingBackend, setWakingBackend] = useState<boolean>(true);
+  const [retryingBackend, setRetryingBackend] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
   const [comparing, setComparing] = useState<boolean>(false);
   const [verifyingBug, setVerifyingBug] = useState<boolean>(false);
@@ -207,22 +224,14 @@ export default function HomePage() {
         setSelectedTestId(histRes.value[0].test_id);
       }
     } else if (mode === "reviewer") {
-      setError(
-        histRes.reason instanceof Error
-          ? histRes.reason.message
-          : "Authentication failed."
-      );
+      setError(formatError(histRes.reason, "Authentication failed."));
       setHistory([]);
     }
     if (evalRes.status === "fulfilled") {
       setEvaluations(evalRes.value);
     } else {
       setEvaluations([]);
-      setError(
-        evalRes.reason instanceof Error
-          ? evalRes.reason.message
-          : "Failed to load evaluations."
-      );
+      setError(formatError(evalRes.reason, "Failed to load evaluations."));
     }
   };
 
@@ -299,40 +308,78 @@ export default function HomePage() {
       const s = await fetchSystemStatus();
       setStatusData(s);
     } catch (err) {
-      setStatusError(err instanceof Error ? err.message : "Failed to load status");
+      setStatusError(formatError(err, "Failed to load status"));
     } finally {
       setStatusLoading(false);
     }
   };
 
+  const applyInitialCases = (data: Awaited<ReturnType<typeof fetchCases>>) => {
+    setCases(data.cases || []);
+    setCoverage(data.coverage || []);
+    if (data.models?.length) setModels(data.models);
+    setSpeakersByModel(data.speakers || {});
+    const hero =
+      data.cases?.find((c) => c.id === "te_codemix_roman") || data.cases?.[0];
+    if (hero) {
+      setSelectedCaseId(hero.id);
+      setLanguage(hero.language);
+      setPace(hero.pace);
+      setEnablePreprocessing(hero.enable_preprocessing);
+      setText(hero.text);
+      const defaultSpeakers = (data.speakers || {})["bulbul:v4-flash"] || [];
+      if (hero.speaker && defaultSpeakers.includes(hero.speaker)) {
+        setSpeaker(hero.speaker);
+      }
+    }
+  };
+
+  const handleRetryBackend = async () => {
+    setRetryingBackend(true);
+    setStatusLoading(true);
+    setStatusError(null);
+    try {
+      const [statusRes, casesRes] = await Promise.all([
+        fetchSystemStatus(),
+        fetchCases(1),
+      ]);
+      setStatusData(statusRes);
+      if (cases.length === 0) {
+        applyInitialCases(casesRes);
+      } else {
+        if (casesRes.cases?.length) setCases(casesRes.cases);
+        setCoverage(casesRes.coverage || []);
+        if (casesRes.models?.length) setModels(casesRes.models);
+        if (casesRes.speakers) setSpeakersByModel(casesRes.speakers);
+      }
+      setError(null);
+    } catch (err) {
+      const msg = formatError(err, "Failed to load status");
+      setStatusError(msg);
+      setError(msg);
+    } finally {
+      setStatusLoading(false);
+      setRetryingBackend(false);
+    }
+  };
+
+  const switchTab = (tab: TabId) => {
+    setError(null);
+    setActiveTab(tab);
+  };
+
   useEffect(() => {
     fetchCases()
       .then((data) => {
-        setCases(data.cases || []);
-        setCoverage(data.coverage || []);
-        if (data.models?.length) setModels(data.models);
-        setSpeakersByModel(data.speakers || {});
-        const hero =
-          data.cases?.find((c) => c.id === "te_codemix_roman") || data.cases?.[0];
-        if (hero) {
-          setSelectedCaseId(hero.id);
-          setLanguage(hero.language);
-          setPace(hero.pace);
-          setEnablePreprocessing(hero.enable_preprocessing);
-          setText(hero.text);
-          const defaultSpeakers = (data.speakers || {})["bulbul:v4-flash"] || [];
-          if (hero.speaker && defaultSpeakers.includes(hero.speaker)) {
-            setSpeaker(hero.speaker);
-          }
-        }
+        applyInitialCases(data);
       })
-      .catch((err: Error) => setError(err.message))
+      .catch((err: unknown) => setError(formatError(err, "Failed to load cases")))
       .finally(() => setWakingBackend(false));
 
     fetchSystemStatus()
       .then((s) => setStatusData(s))
       .catch((err: unknown) =>
-        setStatusError(err instanceof Error ? err.message : "Failed to load status")
+        setStatusError(formatError(err, "Failed to load status"))
       );
     Promise.allSettled([
       fetchHistory(50, "demo", ""),
@@ -348,11 +395,7 @@ export default function HomePage() {
         setEvaluations(evalRes.value);
       } else {
         setEvaluations([]);
-        setError(
-          evalRes.reason instanceof Error
-            ? evalRes.reason.message
-            : "Failed to load evaluations."
-        );
+        setError(formatError(evalRes.reason, "Failed to load evaluations."));
       }
     });
   }, []);
@@ -383,7 +426,7 @@ export default function HomePage() {
 
   const handleQuickLoadPreset = (caseId: string) => {
     handleSelectCase(caseId);
-    setActiveTab("runner");
+    switchTab("runner");
     pulseRunCta();
   };
 
@@ -421,7 +464,7 @@ export default function HomePage() {
         setText(res.translated_text);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Mayura translation failed");
+      setError(formatError(err, "Mayura translation failed"));
     } finally {
       setTranslating(false);
     }
@@ -484,11 +527,7 @@ export default function HomePage() {
       if (analysisRes.status === "fulfilled") {
         setDiagnosis(analysisRes.value.text);
       } else {
-        setError(
-          analysisRes.reason instanceof Error
-            ? analysisRes.reason.message
-            : "Sarvam 105B diagnosis failed"
-        );
+        setError(formatError(analysisRes.reason, "Sarvam 105B diagnosis failed"));
       }
 
       if (prismRes.status === "fulfilled") {
@@ -517,7 +556,7 @@ export default function HomePage() {
       await refreshHistoryAndEvals();
       void refreshCasesCoverage();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unknown error");
+      setError(formatError(err, "Unknown error"));
     } finally {
       setLoading(false);
       setAnalyzing(false);
@@ -550,7 +589,7 @@ export default function HomePage() {
       await refreshHistoryAndEvals();
       void refreshCasesCoverage();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Bug verification failed");
+      setError(formatError(err, "Bug verification failed"));
     } finally {
       setVerifyingBug(false);
     }
@@ -579,7 +618,7 @@ export default function HomePage() {
       await refreshHistoryAndEvals();
       void refreshCasesCoverage();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Model comparison failed");
+      setError(formatError(err, "Model comparison failed"));
     } finally {
       setComparing(false);
     }
@@ -590,12 +629,13 @@ export default function HomePage() {
       setError("Deletion requires Protected Reviewer Mode with a valid token.");
       return;
     }
+    setError(null);
     try {
       await deleteHistoryItem(id, adminToken);
       if (selectedTestId === id) setSelectedTestId("");
       await refreshHistoryAndEvals();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Delete failed.");
+      setError(formatError(err, "Delete failed."));
     }
   };
 
@@ -609,7 +649,7 @@ export default function HomePage() {
         accessMode === "reviewer" ? adminToken : undefined
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Export failed.");
+      setError(formatError(err, "Export failed."));
     }
   };
 
@@ -620,7 +660,7 @@ export default function HomePage() {
       await pruneCache(adminToken);
       await refreshStatus();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Cache prune failed.");
+      setError(formatError(err, "Cache prune failed."));
     }
   };
 
@@ -634,6 +674,7 @@ export default function HomePage() {
     reviewer: string;
     comment: string;
   }) => {
+    setError(null);
     await submitEvaluation(
       payload,
       accessMode,
@@ -705,7 +746,7 @@ export default function HomePage() {
       onRunLoop={() => void handleRunLoop()}
       onVerifyBug={() => void handleVerifyBug()}
       onCompare={() => void handleCompare()}
-      onBackToRunner={() => setActiveTab("runner")}
+      onBackToRunner={() => switchTab("runner")}
     />
   );
 
@@ -713,7 +754,7 @@ export default function HomePage() {
     <div className="min-h-screen text-[#0F0F12]">
       <SidebarNav
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={switchTab}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
         mobileOpen={mobileMenuOpen}
@@ -757,9 +798,30 @@ export default function HomePage() {
           {error && (
             <div
               role="alert"
-              className="mb-4 rounded-xl border-2 border-[#0F0F12] bg-[#D4143D] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#0F0F12] bg-[#D4143D] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
             >
-              {error}
+              <span className="min-w-0 flex-1">{error}</span>
+              <div className="flex shrink-0 items-center gap-2">
+                {error === NETWORK_ERROR_MSG && (
+                  <button
+                    type="button"
+                    disabled={retryingBackend}
+                    onClick={() => void handleRetryBackend()}
+                    className="rounded-lg border-2 border-[#0F0F12] bg-[#CCFF00] px-2.5 py-1 font-mono text-[10px] font-extrabold uppercase text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#b8e600] disabled:cursor-wait disabled:opacity-70"
+                  >
+                    {retryingBackend ? "Retrying..." : "Retry"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  aria-label="Dismiss error"
+                  title="Dismiss error"
+                  className="flex h-6 w-6 items-center justify-center rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] font-mono text-sm font-extrabold leading-none text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#F0ECE1]"
+                >
+                  ×
+                </button>
+              </div>
             </div>
           )}
 
@@ -837,21 +899,21 @@ export default function HomePage() {
                 <div className="mt-4 flex flex-wrap gap-2.5">
                   <button
                     type="button"
-                    onClick={() => setActiveTab("runner")}
+                    onClick={() => switchTab("runner")}
                     className="rounded-xl border-2 border-[#0F0F12] bg-[#CCFF00] px-4 py-2 text-xs font-extrabold shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
                   >
                     Open Test Runner →
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveTab("compare")}
+                    onClick={() => switchTab("compare")}
                     className="rounded-xl border-2 border-[#0F0F12] bg-[#7C3AED] px-4 py-2 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
                   >
                     Compare Models
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveTab("suite")}
+                    onClick={() => switchTab("suite")}
                     className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] px-4 py-2 text-xs font-bold shadow-[3px_3px_0px_#0F0F12]"
                   >
                     Browse 19 Presets
@@ -1097,7 +1159,7 @@ export default function HomePage() {
                           </h3>
                           <button
                             type="button"
-                            onClick={() => setActiveTab("history")}
+                            onClick={() => switchTab("history")}
                             className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-bold hover:bg-[#CCFF00]"
                           >
                             View Markdown Report
@@ -1136,6 +1198,7 @@ export default function HomePage() {
               caseId={selectedCaseId || undefined}
               adminToken={accessMode === "reviewer" ? adminToken : undefined}
               onCompleted={(res) => {
+                setError(null);
                 setBugResult(res);
                 setLastTestId(res.test_id);
                 setSelectedTestId(res.test_id);
@@ -1163,11 +1226,10 @@ export default function HomePage() {
               useCache={useCache}
               onLoadIntoLoop={(extractedText, docLang) => {
                 clearSessionRunState();
-                setError(null);
                 setSelectedCaseId("");
                 setLanguage(docLang);
                 setText(extractedText);
-                setActiveTab("runner");
+                switchTab("runner");
                 pulseRunCta();
               }}
             />
