@@ -1,26 +1,150 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --eb-canvas: #f6f4ec;
+  --eb-card: #ffffff;
+  --eb-inset: #f0ece1;
+  --eb-ink: #0f0f12;
+  --eb-muted: #52525b;
+  --eb-lime: #ccff00;
+  --eb-violet: #7c3aed;
+  --eb-mint: #00d084;
+  --eb-amber: #ffb800;
+  --eb-coral: #ff3b5c;
+  --font-indic-fallback: "Noto Sans Telugu", "Noto Sans Devanagari",
+    "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Gujarati",
+    "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gurmukhi",
+    "Noto Sans Oriya";
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--eb-canvas);
+  --color-foreground: var(--eb-ink);
+  --font-sans: var(--font-bricolage), var(--font-indic-fallback), system-ui,
+    -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo,
+    monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #0f0f12 #f0ece1;
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #f0ece1;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #0f0f12;
+  border-radius: 9999px;
+  border: 2px solid #f0ece1;
+}
+
+html,
+body {
+  background-color: var(--eb-canvas);
+  background-image: radial-gradient(#0f0f1218 1px, transparent 1px);
+  background-size: 20px 20px;
+  color: var(--eb-ink);
+  font-family: var(--font-bricolage), var(--font-indic-fallback), system-ui,
+    -apple-system, sans-serif;
+}
+
+select,
+option,
+optgroup {
+  background-color: #ffffff;
+  color: #0f0f12;
+}
+
+audio {
+  color-scheme: light;
+  border: 2px solid #0f0f12;
+  border-radius: 9999px;
+  background-color: #f0ece1;
+}
+
+/* Chunky Neo-Brutalist range slider */
+input[type="range"].eb-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  border-radius: 9999px;
+  background: #0f0f12;
+  border: 2px solid #0f0f12;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].eb-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: #0f0f12;
+}
+
+input[type="range"].eb-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 9999px;
+  background: #ccff00;
+  border: 2.5px solid #0f0f12;
+  box-shadow: 2px 2px 0px #0f0f12;
+  cursor: grab;
+  transition: transform 0.1s ease;
+}
+
+input[type="range"].eb-slider::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.06);
+}
+
+input[type="range"].eb-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 9999px;
+  background: #0f0f12;
+}
+
+input[type="range"].eb-slider::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #ccff00;
+  border: 2.5px solid #0f0f12;
+  box-shadow: 2px 2px 0px #0f0f12;
+  cursor: grab;
+}
+
+input[type="range"].eb-slider-violet::-webkit-slider-thumb {
+  background: #7c3aed;
+}
+
+input[type="range"].eb-slider-violet::-moz-range-thumb {
+  background: #7c3aed;
+}
+
+@keyframes ebBounceRing {
+  0%,
+  100% {
+    transform: translate(0, 0);
+    box-shadow: 4px 4px 0px #0f0f12;
+  }
+  50% {
+    transform: translate(-2px, -2px);
+    box-shadow: 7px 7px 0px #7c3aed;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+.eb-cta-highlight {
+  animation: ebBounceRing 0.9s ease-in-out 2;
 }

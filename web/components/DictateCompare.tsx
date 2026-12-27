@@ -86,62 +86,56 @@ export function DictateCompare({
   };
 
   const winnerBadge = (winner: DictateCompareResponse["winner"]) => {
-    if (winner === "dictate") {
-      return "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-500/40";
-    }
-    if (winner === "saaras") {
-      return "bg-sky-500/20 text-sky-200 ring-1 ring-sky-500/40";
-    }
-    return "bg-slate-800 text-slate-200 ring-1 ring-slate-700";
+    if (winner === "dictate") return "bg-[#00D084] text-[#0F0F12]";
+    if (winner === "saaras") return "bg-[#7C3AED] text-white";
+    return "bg-[#F0ECE1] text-[#0F0F12]";
   };
 
   return (
-    <section className="space-y-6">
-      <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+    <section className="space-y-5">
+      <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-white">
+            <h2 className="text-base font-extrabold tracking-[-0.02em] text-[#0F0F12]">
               Sarvam Dictate vs. Saaras v4 (STT A/B)
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
-              Synthesizes one shared Bulbul WAV and transcribes it through both{" "}
-              <span className="text-slate-200">saaras:v4</span> and{" "}
-              <span className="text-slate-200">Sarvam Dictate</span> with custom
-              domain vocabulary biasing (PNRs, OTPs, time markers, brand/station names).
+            <p className="mt-0.5 text-xs font-medium text-[#52525B]">
+              One shared Bulbul WAV transcribed by both{" "}
+              <span className="font-mono font-bold text-[#0F0F12]">saaras:v4</span> and{" "}
+              <span className="font-mono font-bold text-[#0F0F12]">dictate-v1</span>{" "}
+              with custom domain vocabulary biasing.
             </p>
           </div>
           <div className="flex items-center gap-2">
             {result && (
               <span
-                className={`rounded-full px-3 py-1 text-xs font-medium ${
-                  result.cached
-                    ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
-                    : "bg-slate-800 text-slate-300"
+                className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] ${
+                  result.cached ? "bg-[#00D084] text-[#0F0F12]" : "bg-[#F0ECE1] text-[#0F0F12]"
                 }`}
               >
-                {result.cached ? "Cache Hit (0 credits)" : "Live API"}
+                {result.cached ? "CACHE HIT · 0 CREDITS" : "LIVE API"}
               </span>
             )}
             <button
               type="button"
               onClick={() => void handleRun()}
               disabled={loading || !text.trim()}
-              className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-xl border-2 border-[#0F0F12] bg-[#CCFF00] px-4 py-2 text-xs font-extrabold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {loading ? "Comparing STT..." : "Run Dictate A/B"}
+              {loading ? "Comparing STT..." : "Run Dictate A/B →"}
             </button>
           </div>
         </div>
 
         <div className="mt-4">
-          <div className="mb-1 flex items-center justify-between gap-2 text-xs text-slate-300">
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-[#52525B]">
             <label htmlFor="dictate-vocab">
-              Custom Vocabulary ({parsedVocab.length} terms, comma or newline separated)
+              CUSTOM VOCABULARY (<span className="font-mono">{parsedVocab.length}</span> TERMS)
             </label>
             <button
               type="button"
               onClick={handleSeed}
-              className="rounded border border-slate-700 px-2 py-0.5 text-[11px] text-sky-300 hover:bg-slate-800"
+              className="rounded-full border-2 border-[#0F0F12] bg-[#F0ECE1] px-2.5 py-0.5 text-[11px] font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#CCFF00]"
             >
               Auto-seed from prompt
             </button>
@@ -155,7 +149,7 @@ export function DictateCompare({
               setVocabText(e.target.value);
             }}
             placeholder="PNR, OTP, 7:15 AM, 651209, Tirupati..."
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 font-mono text-xs text-white focus:border-orange-500 focus:outline-none"
+            className="w-full rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-2.5 font-mono text-xs font-semibold text-[#0F0F12] placeholder-[#71717A] shadow-[2px_2px_0px_#0F0F12] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
           />
         </div>
       </div>
@@ -163,102 +157,107 @@ export function DictateCompare({
       {error && (
         <div
           role="alert"
-          className="rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200"
+          className="rounded-xl border-2 border-[#0F0F12] bg-[#FF3B5C] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
         >
           {error}
         </div>
       )}
 
       {!result ? (
-        <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/40 p-8 text-center text-sm text-slate-400">
-          Edit custom vocabulary above if needed, then click{" "}
-          <strong>Run Dictate A/B</strong> to compare Saaras v4 vs. Sarvam Dictate on
-          the same synthesized audio.
+        <div className="rounded-2xl border-2 border-dashed border-[#0F0F12]/40 bg-[#F0ECE1] p-8 text-center text-xs font-semibold text-[#52525B]">
+          Review custom vocabulary above, then click{" "}
+          <strong className="text-[#0F0F12]">Run Dictate A/B</strong> to compare
+          Saaras v4 vs. Sarvam Dictate on the same synthesized audio.
         </div>
       ) : (
         <>
-          <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+          <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`rounded-full px-3 py-1 text-xs font-semibold ${winnerBadge(
+                  className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-xs font-extrabold uppercase shadow-[2px_2px_0px_#0F0F12] ${winnerBadge(
                     result.winner
                   )}`}
                 >
-                  Winner:{" "}
+                  WINNER:{" "}
                   {result.winner === "dictate"
-                    ? "Sarvam Dictate"
+                    ? "SARVAM DICTATE"
                     : result.winner === "saaras"
-                      ? "Saaras v4"
-                      : "Tie"}
+                      ? "SAARAS V4"
+                      : "TIE"}
                 </span>
-                <span className="text-xs text-slate-300">{result.winner_reason}</span>
+                <span className="text-xs font-semibold text-[#0F0F12]">
+                  {result.winner_reason}
+                </span>
               </div>
-              <span className="text-[11px] text-slate-400">
-                Shared Bulbul WAV ({result.tts_latency_ms} ms
-                {result.tts_cached ? ", cached" : ""})
+              <span className="font-mono text-[11px] font-bold text-[#52525B]">
+                WAV &middot; {result.tts_latency_ms} ms
+                {result.tts_cached ? " (cached)" : ""}
               </span>
             </div>
             {result.audio && (
               <audio
                 controls
                 src={`data:audio/wav;base64,${result.audio}`}
-                className="h-9 w-full"
+                className="h-10 w-full"
               />
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             {[
               { title: "Saaras v4 (Baseline STT)", data: result.saaras, isDictate: false as const },
               { title: "Sarvam Dictate (Vocab-Biased)", data: result.dictate, isDictate: true as const },
             ].map(({ title, data, isDictate }) => (
               <article
                 key={title}
-                className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/70 p-4"
+                className="space-y-3 rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-white">{title}</h3>
-                  <div className="flex flex-wrap gap-1.5 text-[11px]">
-                    <span className="rounded bg-slate-800 px-2 py-0.5 text-orange-300">
+                  <h3 className="text-sm font-extrabold text-[#0F0F12]">{title}</h3>
+                  <div className="flex flex-wrap gap-1.5 font-mono text-[11px] font-bold">
+                    <span className="rounded-full border-2 border-[#0F0F12] bg-[#7C3AED] px-2 py-0.5 text-white">
                       WER {data.wer.toFixed(3)}
                     </span>
-                    <span className="rounded bg-slate-800 px-2 py-0.5 text-sky-300">
+                    <span className="rounded-full border-2 border-[#0F0F12] bg-[#F0ECE1] px-2 py-0.5">
                       CER {data.cer.toFixed(3)}
                     </span>
-                    <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">
+                    <span className="rounded-full border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 text-[#52525B]">
                       {data.latency_ms} ms
                     </span>
                   </div>
                 </div>
 
-                <p className="rounded-lg bg-slate-950 p-3 text-sm text-slate-100">
+                <p className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-3 text-sm font-semibold leading-relaxed text-[#0F0F12]">
                   {data.heard || "(empty transcript)"}
                 </p>
 
-                {isDictate && result.dictate.raw_transcript && result.dictate.raw_transcript !== result.dictate.heard && (
-                  <div className="text-xs text-slate-400">
-                    <span className="font-medium text-slate-300">Raw ASR:</span>{" "}
-                    {result.dictate.raw_transcript}
-                  </div>
-                )}
+                {isDictate &&
+                  result.dictate.raw_transcript &&
+                  result.dictate.raw_transcript !== result.dictate.heard && (
+                    <div className="text-xs font-medium text-[#52525B]">
+                      <span className="font-bold text-[#0F0F12]">Raw ASR:</span>{" "}
+                      {result.dictate.raw_transcript}
+                    </div>
+                  )}
 
                 {isDictate && result.dictate.degraded && (
-                  <div className="rounded border border-amber-500/30 bg-amber-950/20 px-2.5 py-1.5 text-[11px] text-amber-200">
-                    Finishing step degraded: <code>{result.dictate.degraded}</code>
+                  <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FFB800]/30 px-2.5 py-1.5 text-[11px] font-bold text-[#0F0F12]">
+                    Finishing step degraded:{" "}
+                    <code className="font-mono">{result.dictate.degraded}</code>
                   </div>
                 )}
 
                 {isDictate && result.dictate.corrections.length > 0 && (
                   <div className="space-y-1 text-xs">
-                    <div className="font-medium text-slate-300">
-                      Vocabulary / Reference Corrections Applied
+                    <div className="font-bold text-[#0F0F12]">
+                      Vocabulary / Reference Corrections
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {result.dictate.corrections.map((c, idx) => (
                         <span
                           key={idx}
-                          className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-200"
+                          className="rounded-full border-2 border-[#0F0F12] bg-[#00D084] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#0F0F12]"
                         >
                           {c.heard} &rarr; {c.wrote} ({c.source})
                         </span>
@@ -272,25 +271,26 @@ export function DictateCompare({
                     {data.errors.map((err, idx) => (
                       <span
                         key={idx}
-                        className={`rounded-md border px-2 py-0.5 text-[11px] ${
+                        className={`rounded-full border-2 border-[#0F0F12] px-2.5 py-0.5 text-[10px] font-bold ${
                           err.is_harmless_candidate
-                            ? "border-sky-500/40 bg-sky-500/10 text-sky-200"
-                            : err.severity === "critical"
-                              ? "border-red-500/50 bg-red-500/15 text-red-200"
-                              : "border-amber-500/40 bg-amber-500/10 text-amber-200"
+                            ? "bg-[#FFB800]/35 text-[#0F0F12]"
+                            : "bg-[#FF3B5C] text-white"
                         }`}
                       >
                         {err.is_harmless_candidate ? "[formatting] " : ""}
-                        {err.category || err.type}: {err.expected || "\u2205"} &rarr;{" "}
-                        {err.heard || "\u2205"}
+                        {err.category || err.type}:{" "}
+                        <span className="font-mono">{err.expected || "\u2205"}</span> &rarr;{" "}
+                        <span className="font-mono">{err.heard || "\u2205"}</span>
                       </span>
                     ))}
                   </div>
                 ) : (
-                  <div className="text-xs text-emerald-300">Exact match (0 diffs).</div>
+                  <div className="text-xs font-extrabold text-[#047857]">
+                    Exact match (0 diffs).
+                  </div>
                 )}
 
-                <div className="font-mono text-[10px] text-slate-500">
+                <div className="truncate font-mono text-[10px] font-semibold text-[#52525B]">
                   {data.model} &middot; req: {data.request_id || "n/a"}
                 </div>
               </article>

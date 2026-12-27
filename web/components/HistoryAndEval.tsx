@@ -104,14 +104,15 @@ export function HistoryAndEval({
   };
 
   return (
-    <div className="space-y-8">
-      {/* Test History */}
+    <div className="space-y-6">
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-white">Test History &amp; Exports</h2>
-            <p className="text-xs text-slate-400">
-              Every executed test records a UUID, UTC timestamp, config, request IDs, and WAV metadata.
+            <h2 className="text-lg font-extrabold tracking-[-0.02em] text-[#0F0F12]">
+              Test History &amp; Exports
+            </h2>
+            <p className="mt-0.5 text-xs font-medium text-[#52525B]">
+              Every run records UUID, UTC timestamp, config, request IDs, and WAV metadata.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -119,7 +120,7 @@ export function HistoryAndEval({
               value={runTypeFilter}
               onChange={(e) => setRunTypeFilter(e.target.value)}
               aria-label="Filter history by type"
-              className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+              className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-bold shadow-[2px_2px_0px_#0F0F12]"
             >
               <option value="all">All runs</option>
               <option value="telephone">telephone</option>
@@ -129,7 +130,7 @@ export function HistoryAndEval({
             <button
               type="button"
               onClick={onRefresh}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
+              className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#CCFF00]"
             >
               Refresh
             </button>
@@ -137,50 +138,52 @@ export function HistoryAndEval({
         </div>
 
         {!filteredHistory.length ? (
-          <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/40 p-6 text-center text-sm text-slate-400">
+          <div className="rounded-2xl border-2 border-dashed border-[#0F0F12]/40 bg-[#F0ECE1] p-6 text-center text-xs font-semibold text-[#52525B]">
             No recorded test runs yet. Run a drift loop, model comparison, or bug verification to populate history.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/60">
+          <div className="overflow-x-auto rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] shadow-[4px_4px_0px_#0F0F12]">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800 text-slate-400">
+              <thead className="border-b-2 border-[#0F0F12] bg-[#F0ECE1] font-mono text-[11px] uppercase">
                 <tr>
-                  <th className="px-4 py-3">Test ID</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Locale</th>
-                  <th className="px-4 py-3">Model</th>
-                  <th className="px-4 py-3">Timestamp (UTC)</th>
-                  <th className="px-4 py-3">Exports</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="px-4 py-3 font-extrabold">Test ID</th>
+                  <th className="px-4 py-3 font-extrabold">Type</th>
+                  <th className="px-4 py-3 font-extrabold">Locale</th>
+                  <th className="px-4 py-3 font-extrabold">Model</th>
+                  <th className="px-4 py-3 font-extrabold">UTC Time</th>
+                  <th className="px-4 py-3 font-extrabold">Exports</th>
+                  <th className="px-4 py-3 text-right font-extrabold">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70 text-slate-200">
+              <tbody className="divide-y-2 divide-[#F0ECE1] text-[#0F0F12]">
                 {filteredHistory.map((item) => {
                   const active = item.test_id === selectedTestId;
                   return (
                     <tr
                       key={item.test_id}
-                      className={active ? "bg-orange-500/10" : "hover:bg-slate-800/30"}
+                      className={active ? "bg-[#CCFF00]/30" : "hover:bg-[#F6F4EC]"}
                     >
-                      <td className="px-4 py-3 font-mono text-[11px] text-white">
+                      <td className="px-4 py-3 font-mono text-[11px] font-bold">
                         {item.test_id.slice(0, 8)}&hellip;
                       </td>
-                      <td className="px-4 py-3">{item.run_type}</td>
-                      <td className="px-4 py-3 font-mono text-[11px] text-sky-300">
+                      <td className="px-4 py-3 font-mono text-[11px] font-semibold">
+                        {item.run_type}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px] font-extrabold text-[#7C3AED]">
                         {item.language}
                       </td>
-                      <td className="px-4 py-3">{item.model}</td>
-                      <td className="px-4 py-3 font-mono text-[11px] text-slate-400">
+                      <td className="px-4 py-3 font-semibold">{item.model}</td>
+                      <td className="px-4 py-3 font-mono text-[11px] text-[#52525B]">
                         {formatUtcTimestamp(item.timestamp)}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex flex-wrap gap-1">
                           {(["json", "csv", "markdown"] as const).map((fmt) => (
                             <button
                               key={fmt}
                               type="button"
                               onClick={() => void onExport(item.test_id, fmt)}
-                              className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800"
+                              className="rounded border-2 border-[#0F0F12] bg-[#FFFFFF] px-1.5 py-0.5 font-mono text-[10px] font-bold hover:bg-[#CCFF00]"
                             >
                               {fmt === "markdown" ? "MD" : fmt.toUpperCase()}
                             </button>
@@ -188,11 +191,11 @@ export function HistoryAndEval({
                         </div>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="flex justify-end gap-2">
+                        <div className="flex justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => onSelectTestId(item.test_id)}
-                            className="rounded bg-sky-500/15 px-2 py-0.5 text-[10px] text-sky-300 hover:bg-sky-500/25"
+                            className="rounded-lg border-2 border-[#0F0F12] bg-[#7C3AED] px-2 py-0.5 text-[10px] font-bold text-white"
                           >
                             Evaluate
                           </button>
@@ -200,7 +203,7 @@ export function HistoryAndEval({
                             <button
                               type="button"
                               onClick={() => void onDeleteRun(item.test_id)}
-                              className="rounded bg-red-500/15 px-2 py-0.5 text-[10px] text-red-300 hover:bg-red-500/25"
+                              className="rounded-lg border-2 border-[#0F0F12] bg-[#FF3B5C] px-2 py-0.5 text-[10px] font-bold text-white"
                             >
                               Delete
                             </button>
@@ -216,25 +219,26 @@ export function HistoryAndEval({
         )}
       </section>
 
-      {/* Human Evaluation */}
-      <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <form
           onSubmit={handleSaveEval}
-          className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-5"
+          className="space-y-4 rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#0F0F12]"
         >
           <div>
-            <h3 className="text-base font-semibold text-white">Human Evaluation</h3>
-            <p className="text-xs text-slate-400">
+            <h3 className="text-base font-extrabold tracking-[-0.02em] text-[#0F0F12]">
+              Human Evaluation
+            </h3>
+            <p className="text-xs font-medium text-[#52525B]">
               Stored separately from automated model scores and LLM judgments.
             </p>
           </div>
 
-          <label className="flex flex-col gap-1 text-xs text-slate-300">
+          <label className="flex flex-col gap-1 text-[11px] font-bold uppercase text-[#52525B]">
             Test Run ID
             <select
               value={selectedTestId}
               onChange={(e) => onSelectTestId(e.target.value)}
-              className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+              className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] px-3 py-2 font-mono text-xs font-bold text-[#0F0F12]"
             >
               <option value="">Select a test run...</option>
               {history.map((h) => (
@@ -246,12 +250,12 @@ export function HistoryAndEval({
           </label>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-xs text-slate-300">
+            <label className="flex flex-col gap-1 text-[11px] font-bold uppercase text-[#52525B]">
               Human Verdict
               <select
                 value={verdict}
                 onChange={(e) => setVerdict(e.target.value as HumanEvaluation["verdict"])}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-2 text-xs font-bold text-[#0F0F12]"
               >
                 <option value="confirmed_real">Confirmed Real Error</option>
                 <option value="harmless">Harmless Formatting / Script</option>
@@ -260,7 +264,7 @@ export function HistoryAndEval({
               </select>
             </label>
 
-            <label className="flex flex-col gap-1 text-xs text-slate-300">
+            <label className="flex flex-col gap-1 text-[11px] font-bold uppercase text-[#52525B]">
               Round / Run #
               <input
                 type="number"
@@ -268,93 +272,101 @@ export function HistoryAndEval({
                 max={5}
                 value={roundNum}
                 onChange={(e) => setRoundNum(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-2 font-mono text-xs font-bold text-[#0F0F12]"
               />
             </label>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-xs text-slate-300">
-              Pronunciation (1–5): {pronunciation}
+            <label className="flex flex-col gap-1.5 text-[11px] font-bold uppercase text-[#52525B]">
+              <span>
+                Pronunciation:{" "}
+                <span className="font-mono text-[#0F0F12]">{pronunciation}/5</span>
+              </span>
               <input
                 type="range"
                 min={1}
                 max={5}
                 value={pronunciation}
                 onChange={(e) => setPronunciation(Number(e.target.value))}
-                className="accent-orange-500"
+                className="eb-slider"
               />
             </label>
-            <label className="flex flex-col gap-1 text-xs text-slate-300">
-              Intelligibility (1–5): {intelligibility}
+            <label className="flex flex-col gap-1.5 text-[11px] font-bold uppercase text-[#52525B]">
+              <span>
+                Intelligibility:{" "}
+                <span className="font-mono text-[#0F0F12]">{intelligibility}/5</span>
+              </span>
               <input
                 type="range"
                 min={1}
                 max={5}
                 value={intelligibility}
                 onChange={(e) => setIntelligibility(Number(e.target.value))}
-                className="accent-sky-400"
+                className="eb-slider eb-slider-violet"
               />
             </label>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-xs text-slate-300">
+            <label className="flex flex-col gap-1 text-[11px] font-bold uppercase text-[#52525B]">
               Reviewer Name
               <input
                 type="text"
                 value={reviewer}
                 onChange={(e) => setReviewer(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-2 text-xs font-semibold text-[#0F0F12]"
               />
             </label>
-            <label className="flex flex-col gap-1 text-xs text-slate-300">
+            <label className="flex flex-col gap-1 text-[11px] font-bold uppercase text-[#52525B]">
               Error Ref (optional)
               <input
                 type="text"
-                placeholder="e.g. AM dropped @ 9.78s"
+                placeholder="AM dropped @ 9.57s"
                 value={errorRef}
                 onChange={(e) => setErrorRef(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-2 text-xs font-semibold text-[#0F0F12] placeholder-[#71717A]"
               />
             </label>
           </div>
 
-          <label className="flex flex-col gap-1 text-xs text-slate-300">
+          <label className="flex flex-col gap-1 text-[11px] font-bold uppercase text-[#52525B]">
             Comments
             <textarea
               rows={2}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder="What did you actually hear in the audio?"
-              className="rounded-lg border border-slate-700 bg-slate-950 p-2.5 text-xs text-white"
+              className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-2.5 text-xs font-medium text-[#0F0F12] placeholder-[#71717A]"
             />
           </label>
 
           <button
             type="submit"
             disabled={savingEval || !selectedTestId}
-            className="rounded-lg bg-orange-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-orange-400 disabled:opacity-50"
+            className="rounded-xl border-2 border-[#0F0F12] bg-[#CCFF00] px-4 py-2 text-xs font-extrabold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12] transition active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
           >
-            {savingEval ? "Saving..." : "Save Human Evaluation"}
+            {savingEval ? "Saving..." : "Save Human Evaluation →"}
           </button>
 
           {evalMessage && (
             <p
               role={evalIsError ? "alert" : "status"}
-              className={`text-xs ${evalIsError ? "text-red-300" : "text-emerald-300"}`}
+              className={`text-xs font-bold ${
+                evalIsError ? "text-[#C81E3E]" : "text-[#047857]"
+              }`}
             >
               {evalMessage}
             </p>
           )}
         </form>
 
-        <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900/70 p-5">
-          <h3 className="text-base font-semibold text-white">
+        <div className="space-y-4 rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#0F0F12]">
+          <h3 className="text-base font-extrabold tracking-[-0.02em] text-[#0F0F12]">
             Recorded Human Judgments ({evaluations.length})
           </h3>
           {!evaluations.length ? (
-            <p className="text-xs text-slate-400">
+            <p className="text-xs font-medium text-[#52525B]">
               No human judgments recorded yet. Human ratings never overwrite automated metrics.
             </p>
           ) : (
@@ -362,67 +374,71 @@ export function HistoryAndEval({
               {evaluations.map((ev) => (
                 <article
                   key={ev.evaluation_id}
-                  className="rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs"
+                  className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-3 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="rounded bg-violet-500/15 px-2 py-0.5 font-medium text-violet-300">
+                      <span className="rounded-full border border-[#0F0F12] bg-[#7C3AED] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
                         {ev.verdict}
                       </span>
                       <span
-                        className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                        className={`rounded-full border border-[#0F0F12] px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                           ev.access_authenticated
-                            ? "bg-sky-500/15 text-sky-300"
-                            : "bg-amber-500/15 text-amber-300"
+                            ? "bg-[#CCFF00] text-[#0F0F12]"
+                            : "bg-[#FFB800]/50 text-[#0F0F12]"
                         }`}
                       >
                         {ev.access_authenticated
-                          ? "token auth · identity unverified"
-                          : "public demo · unverified"}
+                          ? "token auth"
+                          : "public demo"}
                       </span>
                     </div>
-                    <span className="font-mono text-[10px] text-slate-500">
-                      test {ev.test_id.slice(0, 8)} &middot; {ev.reviewer}
+                    <span className="font-mono text-[10px] font-bold text-[#52525B]">
+                      {ev.test_id.slice(0, 8)} &middot; {ev.reviewer}
                     </span>
                   </div>
-                  <div className="mt-1.5 text-slate-300">
-                    Pronunciation: <strong>{ev.pronunciation_rating ?? "—"}/5</strong> &middot;
-                    Intelligibility: <strong>{ev.intelligibility_rating ?? "—"}/5</strong>
+                  <div className="mt-1.5 font-semibold text-[#0F0F12]">
+                    Pronunciation:{" "}
+                    <strong className="font-mono">{ev.pronunciation_rating ?? "—"}/5</strong>{" "}
+                    &middot; Intelligibility:{" "}
+                    <strong className="font-mono">{ev.intelligibility_rating ?? "—"}/5</strong>
                     {ev.round_or_run ? ` · Round ${ev.round_or_run}` : ""}
                   </div>
                   {ev.error_ref && (
-                    <div className="mt-1 text-[11px] text-amber-300">Ref: {ev.error_ref}</div>
+                    <div className="mt-1 font-mono text-[11px] font-bold text-[#C81E3E]">
+                      Ref: {ev.error_ref}
+                    </div>
                   )}
-                  {ev.comment && <p className="mt-1 text-slate-400">{ev.comment}</p>}
+                  {ev.comment && <p className="mt-1 text-[#52525B]">{ev.comment}</p>}
                 </article>
               ))}
             </div>
           )}
 
           {bugReportMarkdown && (
-            <div className="border-t border-slate-800 pt-4">
+            <div className="border-t-2 border-[#0F0F12] pt-4">
               <div className="mb-2 flex items-center justify-between">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <h4 className="font-mono text-[11px] font-extrabold uppercase tracking-widest text-[#0F0F12]">
                   Latest Bug Report (Markdown)
                 </h4>
                 <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => void handleCopyMarkdown()}
-                    className="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
+                    className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-1 text-[11px] font-bold hover:bg-[#CCFF00]"
                   >
                     {copied ? "Copied!" : "Copy MD"}
                   </button>
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
+                    className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-1 text-[11px] font-bold hover:bg-[#CCFF00]"
                   >
                     Print / PDF
                   </button>
                 </div>
               </div>
-              <pre className="max-h-48 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 text-[11px] text-slate-300">
+              <pre className="max-h-48 overflow-auto rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-3 font-mono text-[11px] text-[#0F0F12]">
                 {bugReportMarkdown}
               </pre>
             </div>
