@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Literal, Optional
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from cache_store import (
     SlidingWindowRateLimiter,
@@ -60,6 +60,7 @@ from sarvam_adapter import (
     run_translate,
     run_tts,
     sanitize_error_message,
+    unescape_doc_markdown,
 )
 
 logging.basicConfig(
@@ -83,6 +84,12 @@ ALLOWED_DOC_MIME_BY_EXT = {
     ".jpeg": "image/jpeg",
 }
 ALLOWED_DOC_MIMES = {"application/pdf", "image/png", "image/jpeg", "image/jpg"}
+DOC_MAGIC_PREFIXES = {
+    ".pdf": b"%PDF-",
+    ".png": b"\x89PNG\r\n\x1a\n",
+    ".jpg": b"\xff\xd8\xff",
+    ".jpeg": b"\xff\xd8\xff",
+}
 
 RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_MAX_REQUESTS", "25"))
 RATE_LIMIT_WINDOW = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
@@ -166,7 +173,7 @@ def require_reviewer_access(request: Request) -> Dict[str, Any]:
     if not configured:
         raise HTTPException(
             status_code=403,
-            detail="Protected reviewer mode is disabled because ADMIN_API_TOKEN is not configured.",
+            detail="Admin reviewer authentication is not configured.",
         )
     if not _has_valid_admin_token(request):
         raise HTTPException(
@@ -223,6 +230,27 @@ def _validate_model(value: str) -> str:
     return value
 
 
+def _validate_nonempty_text(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("Text cannot be empty or whitespace-only.")
+    return cleaned
+
+
+def _validate_speaker_for_model(speaker: Optional[str], model: str) -> None:
+    if speaker is None:
+        return
+    clean_speaker = speaker.strip()
+    if not clean_speaker:
+        return
+    allowed_speakers = SPEAKER_CATALOG.get(model)
+    if allowed_speakers and clean_speaker not in allowed_speakers:
+        raise ValueError(
+            f"Speaker '{clean_speaker}' is not valid for model '{model}'. "
+            f"Allowed: {', '.join(allowed_speakers)}"
+        )
+
+
 class TelephoneRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=500)
     language: str = "en-IN"
@@ -234,6 +262,11 @@ class TelephoneRequest(BaseModel):
     use_cache: bool = True
     case_id: Optional[str] = Field(None, max_length=80)
 
+    @field_validator("text")
+    @classmethod
+    def check_text(cls, v: str) -> str:
+        return _validate_nonempty_text(v)
+
     @field_validator("language")
     @classmethod
     def check_lang(cls, v: str) -> str:
@@ -243,6 +276,11 @@ class TelephoneRequest(BaseModel):
     @classmethod
     def check_model(cls, v: str) -> str:
         return _validate_model(v)
+
+    @model_validator(mode="after")
+    def check_speaker(self) -> "TelephoneRequest":
+        _validate_speaker_for_model(self.speaker, self.model)
+        return self
 
 
 class BugCheckRequest(BaseModel):
@@ -256,6 +294,11 @@ class BugCheckRequest(BaseModel):
     use_cache: bool = True
     case_id: Optional[str] = Field(None, max_length=80)
 
+    @field_validator("text")
+    @classmethod
+    def check_text(cls, v: str) -> str:
+        return _validate_nonempty_text(v)
+
     @field_validator("language")
     @classmethod
     def check_lang(cls, v: str) -> str:
@@ -265,6 +308,11 @@ class BugCheckRequest(BaseModel):
     @classmethod
     def check_model(cls, v: str) -> str:
         return _validate_model(v)
+
+    @model_validator(mode="after")
+    def check_speaker(self) -> "BugCheckRequest":
+        _validate_speaker_for_model(self.speaker, self.model)
+        return self
 
 
 class CompareRequest(BaseModel):
@@ -279,6 +327,11 @@ class CompareRequest(BaseModel):
     rounds: int = Field(3, ge=1, le=5)
     use_cache: bool = True
 
+    @field_validator("text")
+    @classmethod
+    def check_text(cls, v: str) -> str:
+        return _validate_nonempty_text(v)
+
     @field_validator("language")
     @classmethod
     def check_lang(cls, v: str) -> str:
@@ -288,6 +341,12 @@ class CompareRequest(BaseModel):
     @classmethod
     def check_model(cls, v: str) -> str:
         return _validate_model(v)
+
+    @model_validator(mode="after")
+    def check_speakers(self) -> "CompareRequest":
+        _validate_speaker_for_model(self.baseline_speaker, self.baseline_model)
+        _validate_speaker_for_model(self.candidate_speaker, self.candidate_model)
+        return self
 
 
 class AnalyzeRequest(BaseModel):
@@ -326,6 +385,11 @@ class DictateCompareRequest(BaseModel):
     vocabulary: List[str] = Field(default_factory=list, max_length=50)
     use_cache: bool = True
 
+    @field_validator("text")
+    @classmethod
+    def check_text(cls, v: str) -> str:
+        return _validate_nonempty_text(v)
+
     @field_validator("language")
     @classmethod
     def check_lang(cls, v: str) -> str:
@@ -335,6 +399,11 @@ class DictateCompareRequest(BaseModel):
     @classmethod
     def check_model(cls, v: str) -> str:
         return _validate_model(v)
+
+    @model_validator(mode="after")
+    def check_speaker(self) -> "DictateCompareRequest":
+        _validate_speaker_for_model(self.speaker, self.model)
+        return self
 
     @field_validator("vocabulary")
     @classmethod
@@ -1432,6 +1501,13 @@ async def doc_extract(
     if len(file_bytes) > MAX_DOC_BYTES:
         raise HTTPException(status_code=413, detail="Document exceeds 5 MB limit.")
 
+    expected_magic = DOC_MAGIC_PREFIXES[suffix]
+    if not file_bytes.startswith(expected_magic):
+        raise HTTPException(
+            status_code=400,
+            detail=f"File content does not match declared '{suffix}' format.",
+        )
+
     file_sha256 = hashlib.sha256(file_bytes).hexdigest()
     cache_key = make_cache_key(
         "doc_extract",
@@ -1460,7 +1536,7 @@ async def doc_extract(
             detail=f"Sarvam Document AI error: {sanitize_error_message(e)}",
         )
 
-    full_text = parsed["full_text"].strip()
+    full_text = unescape_doc_markdown(parsed["full_text"].strip())
     preview_text = _truncate_tts_preview(full_text, limit=500)
     result = {
         "job_id": parsed["job_id"],

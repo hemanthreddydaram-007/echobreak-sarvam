@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import logging
 import os
 import re
@@ -22,6 +23,12 @@ SARVAM_TIMEOUT_SECONDS = max(1.0, min(float(os.getenv("SARVAM_TIMEOUT_SECONDS", 
 _BEARER_RE = re.compile(r"(Bearer\s+)\S+", re.IGNORECASE)
 _SUBKEY_RE = re.compile(r"(api[-_]?subscription[-_]?key[\"']?\s*[:=]\s*)\S+", re.IGNORECASE)
 _SK_RE = re.compile(r"\bsk[-_][A-Za-z0-9]{12,}\b")
+_MD_ESCAPE_RE = re.compile(r"\\([()\[\]*_\-])")
+
+
+def unescape_doc_markdown(text: str) -> str:
+    """Unescape Markdown punctuation escapes from Document AI before TTS handoff."""
+    return _MD_ESCAPE_RE.sub(r"\1", text)
 
 CRITICAL_PRISM_CATEGORIES = {
     "time_or_date_error",
@@ -263,8 +270,41 @@ def redact_text(msg: str) -> str:
     return cleaned
 
 
+def _extract_error_detail(body: Any) -> str:
+    if isinstance(body, dict):
+        for key in ("error", "message", "detail"):
+            val = body.get(key)
+            if isinstance(val, dict):
+                nested = val.get("message") or val.get("detail")
+                return str(nested) if nested else str(val)
+            if val:
+                return str(val)
+        return str(body)
+    if isinstance(body, str) and body.strip():
+        stripped = body.strip()
+        if stripped.startswith("{"):
+            try:
+                parsed = json.loads(stripped)
+                if isinstance(parsed, dict):
+                    return _extract_error_detail(parsed)
+            except ValueError:
+                pass
+        return stripped
+    return ""
+
+
 def sanitize_error_message(exc: Exception) -> str:
-    return redact_text(str(exc))
+    status_code = getattr(exc, "status_code", None)
+    body = getattr(exc, "body", None)
+    detail = _extract_error_detail(body)
+    if not detail:
+        raw = str(exc)
+        if "headers:" in raw and "body:" in raw:
+            detail = _extract_error_detail(raw.split("body:", 1)[1].strip())
+        else:
+            detail = raw
+    prefix = f"HTTP {status_code}: " if status_code is not None else ""
+    return redact_text(f"{prefix}{detail}".strip())
 
 
 def format_redacted_exception(exc: BaseException) -> str:
@@ -680,7 +720,7 @@ def _extract_doc_ai_text(results: Any) -> Dict[str, Any]:
                 key=lambda b: getattr(b, "reading_order", 0) or 0,
             )
             for block in blocks:
-                txt = (getattr(block, "text", None) or "").strip()
+                txt = unescape_doc_markdown((getattr(block, "text", None) or "").strip())
                 if txt:
                     lines.append(txt)
                     block_count += 1

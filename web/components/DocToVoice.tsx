@@ -125,7 +125,7 @@ export function DocToVoice({
             type="button"
             onClick={() => void handleExtract()}
             disabled={loading || !file}
-            className="rounded-xl border-2 border-[#0F0F12] bg-[#CCFF00] px-4 py-2 text-xs font-extrabold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-xl border-2 border-[#0F0F12] bg-[#CCFF00] px-4 py-2 text-xs font-extrabold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:bg-[#F0ECE1] disabled:text-[#64748B] disabled:shadow-none"
           >
             {loading ? "Parsing with Document AI..." : "Extract Text →"}
           </button>
@@ -135,7 +135,7 @@ export function DocToVoice({
       {error && (
         <div
           role="alert"
-          className="rounded-xl border-2 border-[#0F0F12] bg-[#FF3B5C] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
+          className="rounded-xl border-2 border-[#0F0F12] bg-[#D4143D] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
         >
           {error}
         </div>

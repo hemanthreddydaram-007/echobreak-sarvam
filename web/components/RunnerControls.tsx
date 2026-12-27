@@ -367,22 +367,32 @@ export function RunnerControls({
         </div>
       </div>
 
-      {/* Prompt textarea (compact 3 rows, vertically resizable) */}
+      {/* Prompt textarea (compact 3 rows, vertically resizable, 500-char limit) */}
       <div className="mt-2.5">
         <div className="mb-0.5 flex items-center justify-between text-[10px] font-bold">
           <span className="uppercase tracking-wide text-[#52525B]">Prompt Text</span>
-          <span className="font-mono text-[10px] text-[#52525B]">
+          <span
+            className={`font-mono text-[10px] ${
+              text.length > 500 ? "font-extrabold text-[#D4143D]" : "text-[#52525B]"
+            }`}
+          >
             {text.length}/500
           </span>
         </div>
         <textarea
           rows={isStacked ? 3 : 2}
+          maxLength={500}
           aria-label="Prompt text to stress-test"
           value={text}
           onChange={(e) => onTextChange(e.target.value)}
           placeholder="Enter text to stress-test (or open Mayura Prompt Translator below)..."
           className="w-full resize-y rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium leading-relaxed text-[#0F0F12] placeholder-[#71717A] shadow-[2px_2px_0px_#0F0F12] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
         />
+        {text.length > 500 && (
+          <p role="alert" className="mt-1 text-[10px] font-bold text-[#D4143D]">
+            Prompt exceeds 500 characters. Shorten it to run.
+          </p>
+        )}
       </div>
 
       {/* Slim collapsible Mayura Prompt Translator trigger */}
@@ -425,7 +435,7 @@ export function RunnerControls({
             <button
               type="button"
               onClick={onTranslatePrompt}
-              disabled={translating || !text.trim()}
+              disabled={translating || loading || verifyingBug || comparing || !text.trim()}
               className="w-full rounded-lg border-2 border-[#0F0F12] bg-[#7C3AED] px-3 py-1.5 text-[11px] font-bold text-white shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
             >
               {translating ? "Translating..." : `Translate to ${language} →`}
@@ -448,7 +458,7 @@ export function RunnerControls({
           <button
             type="button"
             onClick={onCompare}
-            disabled={comparing || !text.trim()}
+            disabled={comparing || !text.trim() || text.length > 500}
             className="rounded-xl border-2 border-[#0F0F12] bg-[#CCFF00] px-5 py-2 text-sm font-extrabold tracking-[-0.01em] text-[#0F0F12] shadow-[4px_4px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
           >
             {comparing ? "Comparing..." : "Compare Models →"}
@@ -458,7 +468,7 @@ export function RunnerControls({
             <button
               type="button"
               onClick={onRunLoop}
-              disabled={loading || verifyingBug || translating || !text.trim()}
+              disabled={loading || verifyingBug || translating || !text.trim() || text.length > 500}
               className={`w-full rounded-xl border-2 border-[#0F0F12] bg-[#CCFF00] px-4 py-2 text-sm font-extrabold tracking-[-0.02em] text-[#0F0F12] shadow-[4px_4px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 ${
                 highlightCta ? "eb-cta-highlight" : ""
               }`}
@@ -468,7 +478,7 @@ export function RunnerControls({
             <button
               type="button"
               onClick={onVerifyBug}
-              disabled={verifyingBug || loading || translating || !text.trim()}
+              disabled={verifyingBug || loading || translating || !text.trim() || text.length > 500}
               className="w-full rounded-xl border-2 border-[#0F0F12] bg-[#7C3AED] px-4 py-1.5 text-xs font-extrabold text-white shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
             >
               {verifyingBug ? "Verifying 3×..." : "Verify Flakiness (3×)"}

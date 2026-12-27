@@ -203,7 +203,7 @@ export function HistoryAndEval({
                             <button
                               type="button"
                               onClick={() => void onDeleteRun(item.test_id)}
-                              className="rounded-lg border-2 border-[#0F0F12] bg-[#FF3B5C] px-2 py-0.5 text-[10px] font-bold text-white"
+                              className="rounded-lg border-2 border-[#0F0F12] bg-[#D4143D] px-2 py-0.5 text-[10px] font-bold text-white"
                             >
                               Delete
                             </button>

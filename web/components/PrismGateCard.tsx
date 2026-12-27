@@ -13,7 +13,7 @@ export function PrismGateCard({ prism, loading, error }: PrismGateCardProps) {
   const rolePct = prism ? Math.round(prism.pronoun_or_role_flip * 100) : 0;
 
   const headerBg = prism?.critical_risk
-    ? "bg-[#FF3B5C] text-white"
+    ? "bg-[#D4143D] text-white"
     : prism
       ? "bg-[#00D084] text-[#0F0F12]"
       : "bg-[#F0ECE1] text-[#0F0F12]";

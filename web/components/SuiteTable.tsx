@@ -74,7 +74,8 @@ export function SuiteTable({
               </div>
               <div className="mt-1 text-[11px] font-bold text-[#0F0F12]">{c.label}</div>
               <div className="mt-1 font-mono text-[10px] font-semibold text-[#52525B]">
-                {c.preset_count} presets &middot; {c.recorded_runs} runs
+                {c.preset_count} {c.preset_count === 1 ? "preset" : "presets"} &middot;{" "}
+                {c.recorded_runs} {c.recorded_runs === 1 ? "run" : "runs"}
               </div>
             </div>
           ))}

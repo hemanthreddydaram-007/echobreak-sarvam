@@ -8,7 +8,7 @@ export const FEATURED_PRESETS = [
     caseId: "te_codemix_roman",
     label: "⚡ Telugu 7:15 AM Drop",
     bg: "bg-[#FF3B5C]/12",
-    activeBg: "bg-[#FF3B5C] text-white",
+    activeBg: "bg-[#D4143D] text-white",
   },
   {
     caseId: "od_codemix_native",
@@ -68,9 +68,9 @@ export function TopStatusBar({
 
   return (
     <header className="sticky top-0 z-20 border-b-2 border-[#0F0F12] bg-[#F6F4EC]/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-5">
+      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
         {/* Left: menu button + workspace title + chunky live status badge */}
-        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onOpenMobileMenu}
@@ -91,15 +91,15 @@ export function TopStatusBar({
             </svg>
           </button>
 
-          <h1 className="truncate text-base font-extrabold tracking-[-0.02em] text-[#0F0F12] sm:text-lg">
+          <h1 className="truncate text-sm font-extrabold tracking-[-0.02em] text-[#0F0F12] sm:text-base">
             {workspaceTitle}
           </h1>
 
-          <span className="inline-flex shrink-0 items-center gap-2 rounded-full border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12]">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12]">
             <span
-              className={`h-2.5 w-2.5 rounded-full border-2 border-[#0F0F12] ${
+              className={`h-2 w-2 rounded-full border-2 border-[#0F0F12] ${
                 statusError
-                  ? "bg-[#FF3B5C]"
+                  ? "bg-[#D4143D]"
                   : backendHealthy
                     ? "bg-[#00D084]"
                     : "bg-[#FFB800]"
@@ -111,7 +111,7 @@ export function TopStatusBar({
 
           {cachedHit !== null && (
             <span
-              className={`hidden shrink-0 items-center rounded-full border-2 border-[#0F0F12] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] sm:inline-flex ${
+              className={`hidden shrink-0 items-center rounded-full border-2 border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] sm:inline-flex ${
                 cachedHit ? "bg-[#00D084] text-[#0F0F12]" : "bg-[#F0ECE1] text-[#0F0F12]"
               }`}
             >
@@ -121,9 +121,9 @@ export function TopStatusBar({
         </div>
 
         {/* Right: Bento sticker preset pills + Public Demo button */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {!hideFeaturedPresets && (
-            <div className="hidden items-center gap-1.5 xl:flex">
+            <div className="hidden items-center gap-1 xl:flex">
               {FEATURED_PRESETS.map((p) => {
                 const selected = activeCaseId === p.caseId;
                 return (
@@ -131,7 +131,7 @@ export function TopStatusBar({
                     key={p.caseId}
                     type="button"
                     onClick={() => onSelectFeaturedPreset(p.caseId)}
-                    className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 text-[11px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${
+                    className={`rounded-full border-2 border-[#0F0F12] px-2.5 py-0.5 text-[10px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${
                       selected ? p.activeBg : `${p.bg} text-[#0F0F12]`
                     }`}
                   >
@@ -146,7 +146,7 @@ export function TopStatusBar({
             type="button"
             onClick={() => setAuthOpen((v) => !v)}
             aria-expanded={authOpen}
-            className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#0F0F12] px-3 py-1 text-[11px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${
+            className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#0F0F12] px-2.5 py-0.5 text-[10px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${
               accessMode === "reviewer"
                 ? "bg-[#7C3AED] text-white"
                 : "bg-[#FFFFFF] text-[#0F0F12]"

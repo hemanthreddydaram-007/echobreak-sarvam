@@ -134,7 +134,7 @@ export function BugVerifier({
       {error && (
         <div
           role="alert"
-          className="rounded-xl border-2 border-[#0F0F12] bg-[#FF3B5C] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
+          className="rounded-xl border-2 border-[#0F0F12] bg-[#D4143D] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
         >
           {error}
         </div>
@@ -161,7 +161,7 @@ export function BugVerifier({
               <span
                 className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-xs font-extrabold uppercase shadow-[2px_2px_0px_#0F0F12] ${
                   result.voice_suspect
-                    ? "bg-[#FF3B5C] text-white"
+                    ? "bg-[#D4143D] text-white"
                     : "bg-[#00D084] text-[#0F0F12]"
                 }`}
               >
@@ -237,7 +237,7 @@ export function BugVerifier({
                               bug.is_harmless_candidate
                                 ? "bg-[#FFB800]/40 text-[#0F0F12]"
                                 : bug.voice_suspect
-                                  ? "bg-[#FF3B5C] text-white"
+                                  ? "bg-[#D4143D] text-white"
                                   : "bg-[#F0ECE1] text-[#0F0F12]"
                             }`}
                           >
@@ -301,7 +301,7 @@ export function BugVerifier({
                         className={`rounded-full border-2 border-[#0F0F12] px-2.5 py-0.5 text-[10px] font-bold shadow-[2px_2px_0px_#0F0F12] transition active:translate-x-[1px] active:translate-y-[1px] active:shadow-none ${
                           err.is_harmless_candidate
                             ? "bg-[#FFB800]/35 text-[#0F0F12]"
-                            : "bg-[#FF3B5C] text-white"
+                            : "bg-[#D4143D] text-white"
                         }`}
                       >
                         {err.category || err.type}:{" "}

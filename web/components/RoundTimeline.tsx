@@ -26,7 +26,7 @@ function chipStyle(err: { severity?: string; is_harmless_candidate?: boolean }) 
     return "bg-[#FFB800]/30 text-[#0F0F12] hover:bg-[#FFB800]";
   }
   if (err.severity === "critical" || err.severity === "high") {
-    return "bg-[#FF3B5C] text-white hover:bg-[#E11D48]";
+    return "bg-[#D4143D] text-white hover:bg-[#B81034]";
   }
   return "bg-[#FFB800]/30 text-[#0F0F12] hover:bg-[#FFB800]";
 }

@@ -57,7 +57,7 @@ const QUICK_START_CARDS = [
   {
     caseId: "te_codemix_roman",
     badge: "TIME-MARKER DROP",
-    accentBar: "bg-[#FF3B5C] text-white",
+    accentBar: "bg-[#D4143D] text-white",
     cardBg: "bg-[#FFFFFF]",
     title: "⚡ Telugu 7:15 AM Drop",
     locale: "te-IN",
@@ -368,6 +368,7 @@ export default function HomePage() {
 
   const handleSelectCase = (id: string) => {
     setSelectedCaseId(id);
+    setCachedHit(null);
     const found = cases.find((c) => c.id === id);
     if (!found) return;
     setLanguage(found.language);
@@ -668,7 +669,10 @@ export default function HomePage() {
       selectedCaseId={selectedCaseId}
       onSelectCase={handleSelectCase}
       language={language}
-      onLanguageChange={setLanguage}
+      onLanguageChange={(val) => {
+        setLanguage(val);
+        setSelectedCaseId("");
+      }}
       model={model}
       onModelChange={handleModelChange}
       baselineModel={baselineModel}
@@ -728,7 +732,7 @@ export default function HomePage() {
           workspaceTitle={WORKSPACE_TITLES[activeTab]}
           statusData={statusData}
           statusError={statusError}
-          cachedHit={cachedHit}
+          cachedHit={activeTab === "runner" ? cachedHit : null}
           accessMode={accessMode}
           tokenInput={tokenInput}
           onTokenInputChange={setTokenInput}
@@ -753,7 +757,7 @@ export default function HomePage() {
           {error && (
             <div
               role="alert"
-              className="mb-4 rounded-xl border-2 border-[#0F0F12] bg-[#FF3B5C] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
+              className="mb-4 rounded-xl border-2 border-[#0F0F12] bg-[#D4143D] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
             >
               {error}
             </div>
@@ -961,7 +965,7 @@ export default function HomePage() {
                       aria-label="Executive run verdict"
                       className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-[#0F0F12] p-4 shadow-[4px_4px_0px_#0F0F12] ${
                         prism?.critical_risk
-                          ? "bg-[#FF3B5C] text-white"
+                          ? "bg-[#D4143D] text-white"
                           : prism
                             ? "bg-[#00D084] text-[#0F0F12]"
                             : "bg-[#CCFF00] text-[#0F0F12]"
@@ -1158,6 +1162,8 @@ export default function HomePage() {
               defaultLanguage={language}
               useCache={useCache}
               onLoadIntoLoop={(extractedText, docLang) => {
+                clearSessionRunState();
+                setError(null);
                 setSelectedCaseId("");
                 setLanguage(docLang);
                 setText(extractedText);
@@ -1329,7 +1335,7 @@ export default function HomePage() {
                               className={`rounded-full border border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase ${
                                 e.is_harmless_candidate
                                   ? "bg-[#FFB800]/45 text-[#0F0F12]"
-                                  : "bg-[#FF3B5C] text-white"
+                                  : "bg-[#D4143D] text-white"
                               }`}
                             >
                               {e.is_harmless_candidate ? "harmless?" : e.severity || "warning"}

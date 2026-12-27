@@ -1025,13 +1025,13 @@ class Day3PrismAndMilestone5Tests(unittest.TestCase):
             ).status_code,
             422,
         )
-        # Whitespace-only -> 400
+        # Whitespace-only -> 422
         self.assertEqual(
             self.client.post(
                 "/api/dictate-compare",
                 json={"text": "   ", "language": "en-IN"},
             ).status_code,
-            400,
+            422,
         )
         # Vocab entry > 80 chars -> 422
         self.assertEqual(
@@ -1251,6 +1251,103 @@ class Day3PrismAndMilestone5Tests(unittest.TestCase):
             self.assertEqual(r2.status_code, 200)
             self.assertTrue(r2.json()["cached"])
             self.assertEqual(mock_parse.call_count, 1)
+
+    def test_whitespace_rejected_422_on_all_tts_endpoints(self):
+        with patch.object(api_main, "run_tts") as mock_tts:
+            for path, extra in (
+                ("/api/telephone", {}),
+                ("/api/bug", {}),
+                ("/api/compare", {}),
+                ("/api/dictate-compare", {}),
+            ):
+                r = self.client.post(path, json={"text": "   ", "language": "en-IN", **extra})
+                self.assertEqual(r.status_code, 422, f"Expected 422 for whitespace on {path}")
+            self.assertEqual(mock_tts.call_count, 0)
+
+    def test_invalid_or_mismatched_speaker_rejected_422_without_calling_tts(self):
+        with patch.object(api_main, "run_tts") as mock_tts:
+            bad_cases = [
+                ("/api/telephone", {"text": "Hi", "model": "bulbul:v3", "speaker": "simran_en_customer"}),
+                ("/api/telephone", {"text": "Hi", "model": "bulbul:v4-flash", "speaker": "nonexistent_speaker_999"}),
+                ("/api/bug", {"text": "Hi", "model": "bulbul:v3", "speaker": "simran_en_customer"}),
+                ("/api/dictate-compare", {"text": "Hi", "model": "bulbul:v3", "speaker": "simran_en_customer"}),
+                ("/api/compare", {"text": "Hi", "baseline_model": "bulbul:v3", "baseline_speaker": "simran_en_customer"}),
+                ("/api/compare", {"text": "Hi", "candidate_model": "bulbul:v4-flash", "candidate_speaker": "shubh"}),
+            ]
+            for path, payload in bad_cases:
+                r = self.client.post(path, json=payload)
+                self.assertEqual(r.status_code, 422, f"Expected 422 for {path} {payload}")
+            self.assertEqual(mock_tts.call_count, 0)
+
+    def test_doc_extract_rejects_spoofed_magic_bytes_without_calling_upstream(self):
+        with patch.object(api_main, "run_doc_ai_parse") as mock_parse:
+            for fname, content, mime in (
+                ("fake.pdf", b"hello world", "application/pdf"),
+                ("fake.png", b"not-a-png", "image/png"),
+                ("fake.jpg", b"not-a-jpeg", "image/jpeg"),
+            ):
+                r = self.client.post(
+                    "/api/doc-extract",
+                    data={"language": "en-IN", "use_cache": "true"},
+                    files={"file": (fname, content, mime)},
+                )
+                self.assertEqual(r.status_code, 400, f"Expected 400 for spoofed {fname}")
+            self.assertEqual(mock_parse.call_count, 0)
+
+    def test_sanitize_error_message_strips_headers_and_redacts_body(self):
+        import sarvam_adapter
+
+        class FakeApiError(Exception):
+            def __init__(self):
+                self.status_code = 400
+                self.headers = {"date": "Sun, 27 Dec 2026", "server": "uvicorn"}
+                self.body = {"error": {"message": "Invalid speaker secret-xyz-123"}}
+                super().__init__(f"headers: {self.headers}, body: {self.body}")
+
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "secret-xyz-123"}):
+            cleaned = sarvam_adapter.sanitize_error_message(FakeApiError())
+        self.assertNotIn("headers:", cleaned)
+        self.assertNotIn("uvicorn", cleaned)
+        self.assertNotIn("secret-xyz-123", cleaned)
+        self.assertIn("HTTP 400: Invalid speaker [REDACTED]", cleaned)
+
+        # Raw headers/body string fallback
+        raw_exc = RuntimeError("headers: {'server': 'uvicorn'}, body: {'detail': 'Text cannot be blank'}")
+        cleaned_raw = sarvam_adapter.sanitize_error_message(raw_exc)
+        self.assertNotIn("uvicorn", cleaned_raw)
+        self.assertIn("Text cannot be blank", cleaned_raw)
+
+    def test_doc_extract_unescapes_markdown_punctuation(self):
+        with patch.object(
+            api_main,
+            "run_doc_ai_parse",
+            return_value={
+                "job_id": "job_unesc_1",
+                "status": "completed",
+                "model": "sarvam-vision-v1",
+                "language": "en-IN",
+                "full_text": r"PNR: 651209 \(Confirmed\) \[A\*1\] \_ok \- done",
+                "page_count": 1,
+                "block_count": 1,
+                "download_url": None,
+                "latency_ms": 120.0,
+            },
+        ):
+            r = self.client.post(
+                "/api/doc-extract",
+                data={"language": "en-IN", "use_cache": "false"},
+                files={"file": ("ticket.pdf", b"%PDF-1.4\nbody", "application/pdf")},
+            )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["full_text"], "PNR: 651209 (Confirmed) [A*1] _ok - done")
+        self.assertEqual(r.json()["preview_text"], "PNR: 651209 (Confirmed) [A*1] _ok - done")
+
+    def test_reviewer_403_does_not_leak_env_var_name(self):
+        with patch.dict(os.environ, {"ADMIN_API_TOKEN": ""}):
+            r = self.client.get("/api/history")
+        self.assertEqual(r.status_code, 403)
+        self.assertNotIn("ADMIN_API_TOKEN", r.text)
+        self.assertEqual(r.json()["detail"], "Admin reviewer authentication is not configured.")
 
 
 if __name__ == "__main__":
