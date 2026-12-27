@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -50,6 +52,8 @@ from sarvam_adapter import (
     get_model_info,
     get_speaker_locale_warning,
     get_system_status,
+    run_dictate_stt,
+    run_doc_ai_parse,
     run_prism_gate,
     run_stt,
     run_stt_bytes,
@@ -70,6 +74,15 @@ BASELINES_FILE = BASE_DIR / "baselines.json"
 _baselines_lock = threading.Lock()
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB cap for human baseline uploads
 ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm"}
+MAX_DOC_BYTES = 5 * 1024 * 1024  # 5 MB cap for Document AI uploads
+ALLOWED_DOC_EXTENSIONS = {".pdf", ".png", ".jpg", ".jpeg"}
+ALLOWED_DOC_MIME_BY_EXT = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+}
+ALLOWED_DOC_MIMES = {"application/pdf", "image/png", "image/jpeg", "image/jpg"}
 
 RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_MAX_REQUESTS", "25"))
 RATE_LIMIT_WINDOW = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))
@@ -301,6 +314,44 @@ class PrismRequest(BaseModel):
     @classmethod
     def check_lang(cls, v: str) -> str:
         return _validate_language(v)
+
+
+class DictateCompareRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=500)
+    language: str = "te-IN"
+    model: str = DEFAULT_TTS_MODEL
+    speaker: Optional[str] = Field(None, max_length=80)
+    pace: float = Field(1.0, ge=0.5, le=2.0)
+    enable_preprocessing: bool = True
+    vocabulary: List[str] = Field(default_factory=list, max_length=50)
+    use_cache: bool = True
+
+    @field_validator("language")
+    @classmethod
+    def check_lang(cls, v: str) -> str:
+        return _validate_language(v)
+
+    @field_validator("model")
+    @classmethod
+    def check_model(cls, v: str) -> str:
+        return _validate_model(v)
+
+    @field_validator("vocabulary")
+    @classmethod
+    def check_vocab(cls, v: List[str]) -> List[str]:
+        cleaned: List[str] = []
+        seen = set()
+        for item in v:
+            word = item.strip()
+            if not word:
+                continue
+            if len(word) > 80:
+                raise ValueError("Each vocabulary term must be 80 characters or fewer.")
+            key = word.lower()
+            if key not in seen:
+                seen.add(key)
+                cleaned.append(word)
+        return cleaned
 
 
 TRANSLATE_ALLOWED_MODES = ("formal", "modern-colloquial", "classic-colloquial", "code-mixed")
@@ -1116,7 +1167,7 @@ def prism_gate(req: PrismRequest, request: Request):
             "heard": req.heard,
             "language": req.language,
             "model": "sarvam-prism",
-            "v": 1,
+            "v": 2,
         },
     )
     if req.use_cache:
@@ -1174,6 +1225,259 @@ def translate_text(req: TranslateRequest, request: Request):
         logger.error("Mayura Translate failed: %s", format_redacted_exception(e))
         raise HTTPException(status_code=502, detail=f"Mayura Translate error: {sanitize_error_message(e)}")
 
+    set_cached(cache_key, result)
+    return {**result, "cached": False}
+
+
+def _truncate_tts_preview(text: str, limit: int = 500) -> str:
+    clean = " ".join(text.split())
+    if len(clean) <= limit:
+        return clean
+    cut = clean[:limit].rsplit(" ", 1)[0]
+    return (cut or clean[:limit]).strip()
+
+
+@app.post("/api/dictate-compare")
+def dictate_compare(req: DictateCompareRequest, request: Request):
+    clean_text = req.text.strip()
+    if not clean_text:
+        raise HTTPException(status_code=400, detail="Text cannot be empty.")
+
+    chosen_speaker = req.speaker or get_default_speaker(req.model, req.language)
+    test_id = str(uuid.uuid4())
+    timestamp = utc_now_iso()
+    compare_key = make_cache_key(
+        "dictate_compare",
+        {
+            "text": clean_text,
+            "language": req.language,
+            "model": req.model,
+            "speaker": chosen_speaker,
+            "pace": req.pace,
+            "enable_preprocessing": req.enable_preprocessing,
+            "vocabulary": req.vocabulary,
+            "v": 1,
+        },
+    )
+    if req.use_cache:
+        cached = get_cached(compare_key)
+        if cached:
+            return {**cached, "test_id": test_id, "timestamp": timestamp, "cached": True}
+
+    enforce_rate_limit(request)
+
+    tts_key = make_cache_key(
+        "tts",
+        {
+            "text": clean_text,
+            "language": req.language,
+            "model": req.model,
+            "speaker": chosen_speaker,
+            "pace": req.pace,
+            "enable_preprocessing": req.enable_preprocessing,
+            "v": 1,
+        },
+    )
+    try:
+        tts_cached = get_cached(tts_key) if req.use_cache else None
+        if tts_cached:
+            tts = {**tts_cached, "cached": True}
+        else:
+            tts = run_tts(
+                text=clean_text,
+                language_code=req.language,
+                model=req.model,
+                speaker=chosen_speaker,
+                pace=req.pace,
+                enable_preprocessing=req.enable_preprocessing,
+            )
+            set_cached(tts_key, tts)
+            tts["cached"] = False
+
+        audio_bytes = base64.b64decode(tts["audio_base64"])
+        audio_meta = inspect_wav_metadata(tts["audio_base64"])
+
+        saaras = run_stt_bytes(
+            audio_bytes=audio_bytes,
+            suffix=".wav",
+            language_code=req.language,
+            mode="codemix",
+        )
+        dictate = run_dictate_stt(
+            audio_bytes=audio_bytes,
+            language_code=req.language,
+            vocabulary=req.vocabulary,
+            mode="codemix",
+            suffix=".wav",
+        )
+    except Exception as e:
+        logger.error("Dictate A/B failed test_id=%s: %s", test_id, format_redacted_exception(e))
+        raise HTTPException(
+            status_code=502,
+            detail=f"Sarvam Dictate A/B error (test_id={test_id}): {sanitize_error_message(e)}",
+        )
+
+    saaras_heard = saaras["transcript"].strip()
+    dictate_text = (dictate["text"] or dictate["transcript"]).strip()
+    saaras_metrics = compute_metrics_and_diff(clean_text, saaras_heard, saaras["words"])
+    dictate_metrics = compute_metrics_and_diff(clean_text, dictate_text, [])
+
+    saaras_tuple = (
+        saaras_metrics["wer"],
+        saaras_metrics["cer"],
+        saaras_metrics["critical_or_high_count"],
+    )
+    dictate_tuple = (
+        dictate_metrics["wer"],
+        dictate_metrics["cer"],
+        dictate_metrics["critical_or_high_count"],
+    )
+    if dictate_tuple < saaras_tuple:
+        winner = "dictate"
+        winner_reason = (
+            f"Sarvam Dictate scored lower WER/CER/critical errors "
+            f"({dictate_metrics['wer']:.3f}/{dictate_metrics['cer']:.3f}/{dictate_metrics['critical_or_high_count']}) "
+            f"vs Saaras v4 ({saaras_metrics['wer']:.3f}/{saaras_metrics['cer']:.3f}/{saaras_metrics['critical_or_high_count']})."
+        )
+    elif saaras_tuple < dictate_tuple:
+        winner = "saaras"
+        winner_reason = (
+            f"Saaras v4 scored lower WER/CER/critical errors "
+            f"({saaras_metrics['wer']:.3f}/{saaras_metrics['cer']:.3f}/{saaras_metrics['critical_or_high_count']}) "
+            f"vs Sarvam Dictate ({dictate_metrics['wer']:.3f}/{dictate_metrics['cer']:.3f}/{dictate_metrics['critical_or_high_count']})."
+        )
+    else:
+        winner = "tie"
+        winner_reason = (
+            f"Tied on WER ({saaras_metrics['wer']:.3f}), CER ({saaras_metrics['cer']:.3f}), "
+            f"and critical/high errors ({saaras_metrics['critical_or_high_count']})."
+        )
+
+    core_result = {
+        "original": clean_text,
+        "language": req.language,
+        "model": req.model,
+        "speaker": chosen_speaker,
+        "pace": req.pace,
+        "enable_preprocessing": req.enable_preprocessing,
+        "vocabulary": req.vocabulary,
+        "audio": tts["audio_base64"],
+        "audio_metadata": audio_meta,
+        "tts_latency_ms": tts["latency_ms"],
+        "tts_request_id": tts.get("request_id"),
+        "tts_cached": tts.get("cached", False),
+        "saaras": {
+            "model": saaras["stt_model"],
+            "heard": saaras_heard,
+            "latency_ms": saaras["latency_ms"],
+            "request_id": saaras.get("request_id"),
+            **saaras_metrics,
+        },
+        "dictate": {
+            "model": dictate["stt_model"],
+            "heard": dictate_text,
+            "raw_transcript": dictate["transcript"].strip(),
+            "corrections": dictate["corrections"],
+            "degraded": dictate["degraded"],
+            "vocabulary_used": dictate["vocabulary_used"],
+            "latency_ms": dictate["latency_ms"],
+            "request_id": dictate.get("request_id"),
+            "usage": dictate.get("usage", {}),
+            **dictate_metrics,
+        },
+        "winner": winner,
+        "winner_reason": winner_reason,
+        "warnings": _collect_warnings(
+            req.model, req.enable_preprocessing, 1, language=req.language, speaker=chosen_speaker
+        ),
+    }
+    set_cached(compare_key, core_result)
+    return {**core_result, "test_id": test_id, "timestamp": timestamp, "cached": False}
+
+
+@app.post("/api/doc-extract")
+async def doc_extract(
+    request: Request,
+    file: UploadFile = File(...),
+    language: str = Form("en-IN"),
+    use_cache: bool = Form(True),
+):
+    if language not in SUPPORTED_LANGUAGES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported language '{language}'. Allowed: {', '.join(SUPPORTED_LANGUAGES)}",
+        )
+
+    safe_name = Path(file.filename or "document.pdf").name
+    suffix = Path(safe_name).suffix.lower()
+    if suffix not in ALLOWED_DOC_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported document format '{suffix or 'unknown'}'. Allowed: {', '.join(sorted(ALLOWED_DOC_EXTENSIONS))}",
+        )
+
+    uploaded_mime = (file.content_type or "").split(";", 1)[0].strip().lower()
+    if uploaded_mime and uploaded_mime not in ALLOWED_DOC_MIMES and uploaded_mime != "application/octet-stream":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported content type '{uploaded_mime}'. Allowed: PDF, PNG, JPEG.",
+        )
+    content_type = (
+        "image/jpeg" if uploaded_mime == "image/jpg" else uploaded_mime
+    ) if uploaded_mime in ALLOWED_DOC_MIMES else ALLOWED_DOC_MIME_BY_EXT[suffix]
+
+    file_bytes = await file.read(MAX_DOC_BYTES + 1)
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded document is empty.")
+    if len(file_bytes) > MAX_DOC_BYTES:
+        raise HTTPException(status_code=413, detail="Document exceeds 5 MB limit.")
+
+    file_sha256 = hashlib.sha256(file_bytes).hexdigest()
+    cache_key = make_cache_key(
+        "doc_extract",
+        {"sha256": file_sha256, "language": language, "model": "sarvam-vision-v1", "v": 1},
+    )
+    if use_cache:
+        cached = get_cached(cache_key)
+        if cached:
+            return {**cached, "filename": safe_name, "cached": True}
+
+    enforce_rate_limit(request)
+    try:
+        parsed = run_doc_ai_parse(
+            file_bytes=file_bytes,
+            filename=safe_name,
+            content_type=content_type,
+            language=language,
+        )
+    except TimeoutError as e:
+        logger.error("Document AI timed out: %s", format_redacted_exception(e))
+        raise HTTPException(status_code=504, detail=sanitize_error_message(e))
+    except Exception as e:
+        logger.error("Document AI parse failed: %s", format_redacted_exception(e))
+        raise HTTPException(
+            status_code=502,
+            detail=f"Sarvam Document AI error: {sanitize_error_message(e)}",
+        )
+
+    full_text = parsed["full_text"].strip()
+    preview_text = _truncate_tts_preview(full_text, limit=500)
+    result = {
+        "job_id": parsed["job_id"],
+        "status": parsed["status"],
+        "model": parsed["model"],
+        "language": language,
+        "filename": safe_name,
+        "content_type": content_type,
+        "byte_size": len(file_bytes),
+        "page_count": parsed["page_count"],
+        "block_count": parsed["block_count"],
+        "full_text": full_text,
+        "preview_text": preview_text,
+        "truncated": len(full_text) > 500,
+        "download_url": parsed.get("download_url"),
+        "latency_ms": parsed["latency_ms"],
+    }
     set_cached(cache_key, result)
     return {**result, "cached": False}
 

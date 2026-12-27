@@ -1,4 +1,5 @@
 import base64
+import io
 import logging
 import os
 import re
@@ -21,6 +22,18 @@ SARVAM_TIMEOUT_SECONDS = max(1.0, min(float(os.getenv("SARVAM_TIMEOUT_SECONDS", 
 _BEARER_RE = re.compile(r"(Bearer\s+)\S+", re.IGNORECASE)
 _SUBKEY_RE = re.compile(r"(api[-_]?subscription[-_]?key[\"']?\s*[:=]\s*)\S+", re.IGNORECASE)
 _SK_RE = re.compile(r"\bsk[-_][A-Za-z0-9]{12,}\b")
+
+CRITICAL_PRISM_CATEGORIES = {
+    "time_or_date_error",
+    "numeric_or_entity_error",
+    "meaning_or_pronoun_flip",
+}
+DOC_AI_TERMINAL_STATUSES = {"completed", "partially_completed", "failed", "rejected"}
+
+
+def _map_sarvam_lang(language_code: str) -> str:
+    # Dictate/Doc AI BCP-47 catalog uses or-IN for Odia while EchoBreak uses od-IN.
+    return "or-IN" if language_code == "od-IN" else language_code
 
 SUPPORTED_LANGUAGES: List[str] = [
     "en-IN",
@@ -217,6 +230,20 @@ def get_system_status() -> Dict[str, Any]:
                 "tier": "production",
                 "status": "ready" if api_key_present else "BLOCKED (missing SARVAM_API_KEY)",
                 "notes": "Automated drift explanation; verify critical findings with human review.",
+            },
+            {
+                "name": "Sarvam Dictate",
+                "models": ["dictate-v1"],
+                "tier": "production",
+                "status": "ready" if api_key_present else "BLOCKED (missing SARVAM_API_KEY)",
+                "notes": "30s sync cap with custom vocabulary biasing; compared side-by-side vs Saaras v4.",
+            },
+            {
+                "name": "Sarvam Document AI",
+                "models": ["sarvam-vision-v1"],
+                "tier": "production",
+                "status": "ready" if api_key_present else "BLOCKED (missing SARVAM_API_KEY)",
+                "notes": "Async Parse job (PDF/PNG/JPEG up to 5 MB) feeding extracted text into the drift loop.",
             },
         ],
     }
@@ -496,11 +523,19 @@ def run_prism_gate(
     top_sev_key = max(sev_probs, key=sev_probs.get) if sev_probs else str(round(sev_ans.score))
     sev_label = sev_legend.get(top_sev_key, top_sev_key)
 
-    critical_risk = (
-        critical_prob >= 0.5
-        or pronoun_prob >= 0.5
-        or sev_label in ("major", "critical")
-    )
+    cat_top_prob = cat_probs.get(cat_ans.choice, float(cat_ans.confidence))
+    risk_reasons: List[str] = []
+    if critical_prob >= 0.5:
+        risk_reasons.append(f"critical_fact_loss={critical_prob:.2f} (>=0.50)")
+    if pronoun_prob >= 0.5:
+        risk_reasons.append(f"pronoun_or_role_flip={pronoun_prob:.2f} (>=0.50)")
+    if sev_label in ("major", "critical"):
+        risk_reasons.append(f"severity={sev_label}")
+    if cat_ans.choice in CRITICAL_PRISM_CATEGORIES and cat_top_prob >= 0.65:
+        risk_reasons.append(f"{cat_ans.choice}={cat_top_prob:.2f} (>=0.65)")
+
+    critical_risk = bool(risk_reasons)
+    risk_reason = "; ".join(risk_reasons) if risk_reasons else None
 
     usage_obj = getattr(response, "usage", None)
     return {
@@ -520,6 +555,7 @@ def run_prism_gate(
             "probabilities": sev_probs,
         },
         "critical_risk": critical_risk,
+        "risk_reason": risk_reason,
         "latency_ms": latency_ms,
         "usage": {
             "input_tokens": getattr(usage_obj, "input_tokens", 0) if usage_obj else 0,
@@ -567,4 +603,149 @@ def run_translate(
         "output_script": output_script if target_language_code != "en-IN" else None,
         "latency_ms": latency_ms,
         "request_id": getattr(response, "request_id", None),
+    }
+
+
+def run_dictate_stt(
+    audio_bytes: bytes,
+    language_code: str = "en-IN",
+    vocabulary: Optional[List[str]] = None,
+    mode: str = "codemix",
+    suffix: str = ".wav",
+) -> Dict[str, Any]:
+    client = get_client()
+    safe_suffix = suffix if suffix.startswith(".") else f".{suffix}"
+    clean_vocab: List[str] = []
+    seen = set()
+    for term in vocabulary or []:
+        word = term.strip()
+        if word and word.lower() not in seen:
+            seen.add(word.lower())
+            clean_vocab.append(word[:80])
+        if len(clean_vocab) >= 50:
+            break
+
+    kwargs: Dict[str, Any] = {
+        "file": (f"audio{safe_suffix}", io.BytesIO(audio_bytes), "audio/wav"),
+        "language_code": _map_sarvam_lang(language_code),
+        "mode": mode,
+    }
+    # Dictate API returns 400 if vocabulary is null or an empty string; omit when empty.
+    if clean_vocab:
+        kwargs["vocabulary"] = [{"word": w} for w in clean_vocab]
+
+    start = time.perf_counter()
+    response = client.dictate.transcribe(**kwargs)
+    latency_ms = round((time.perf_counter() - start) * 1000, 1)
+
+    corrections = [
+        {
+            "heard": getattr(c, "heard", ""),
+            "wrote": getattr(c, "wrote", ""),
+            "source": getattr(c, "source", ""),
+        }
+        for c in (getattr(response, "corrections", None) or [])
+    ]
+    usage_obj = getattr(response, "usage", None)
+    return {
+        "transcript": getattr(response, "transcript", "") or "",
+        "text": getattr(response, "text", "") or "",
+        "stt_model": getattr(response, "model", "dictate-v1"),
+        "stt_mode": mode,
+        "language_code": getattr(response, "language_code", _map_sarvam_lang(language_code)),
+        "vocabulary_used": clean_vocab,
+        "corrections": corrections,
+        "degraded": getattr(response, "degraded", None),
+        "latency_ms": latency_ms,
+        "request_id": getattr(response, "request_id", None),
+        "usage": {
+            "audio_duration_s": getattr(usage_obj, "audio_duration_s", None) if usage_obj else None,
+            "words": getattr(usage_obj, "words", None) if usage_obj else None,
+            "llm_input_tokens": getattr(usage_obj, "llm_input_tokens", None) if usage_obj else None,
+            "llm_output_tokens": getattr(usage_obj, "llm_output_tokens", None) if usage_obj else None,
+        },
+    }
+
+
+def _extract_doc_ai_text(results: Any) -> Dict[str, Any]:
+    lines: List[str] = []
+    page_count = 0
+    block_count = 0
+    for doc in getattr(results, "documents", None) or []:
+        pages = getattr(doc, "pages", None) or []
+        page_count += len(pages) or int(getattr(doc, "page_count", 0) or 0)
+        for page in sorted(pages, key=lambda p: getattr(p, "page_num", 0) or 0):
+            blocks = sorted(
+                getattr(page, "blocks", None) or [],
+                key=lambda b: getattr(b, "reading_order", 0) or 0,
+            )
+            for block in blocks:
+                txt = (getattr(block, "text", None) or "").strip()
+                if txt:
+                    lines.append(txt)
+                    block_count += 1
+    return {
+        "full_text": "\n".join(lines),
+        "page_count": page_count,
+        "block_count": block_count,
+    }
+
+
+def run_doc_ai_parse(
+    file_bytes: bytes,
+    filename: str,
+    content_type: str,
+    language: str = "en-IN",
+    timeout_s: float = 45.0,
+    poll_interval_s: float = 1.5,
+) -> Dict[str, Any]:
+    client = get_client()
+    start = time.perf_counter()
+    job = client.doc_ai.parse(
+        file=[(filename, io.BytesIO(file_bytes), content_type)],
+        language=_map_sarvam_lang(language),
+        output_format="json",
+    )
+    job_id = getattr(job, "job_id", "")
+    status = getattr(job, "status", "pending")
+    if not job_id:
+        raise RuntimeError("Sarvam Document AI did not return a job_id.")
+
+    deadline = time.monotonic() + max(1.0, min(timeout_s, 90.0))
+    status_resp = None
+    while status not in DOC_AI_TERMINAL_STATUSES:
+        if time.monotonic() >= deadline:
+            raise TimeoutError(
+                f"Sarvam Document AI job {job_id} timed out after {timeout_s:.0f}s (last status: {status})."
+            )
+        time.sleep(max(0.0, poll_interval_s))
+        status_resp = client.doc_ai.get_status(job_id)
+        status = getattr(status_resp, "status", status)
+
+    if status in ("failed", "rejected"):
+        err_obj = getattr(status_resp, "error", None)
+        err_msg = redact_text(str(err_obj)) if err_obj else "no error detail"
+        raise RuntimeError(f"Sarvam Document AI job {job_id} {status}: {err_msg}")
+
+    results = client.doc_ai.get_results(job_id, format="json")
+    extracted = _extract_doc_ai_text(results)
+    download_url: Optional[str] = None
+    if not extracted["full_text"].strip():
+        try:
+            dl = client.doc_ai.get_download_url(job_id)
+            download_url = getattr(dl, "url", None)
+        except Exception:
+            download_url = None
+
+    latency_ms = round((time.perf_counter() - start) * 1000, 1)
+    return {
+        "job_id": job_id,
+        "status": status,
+        "model": "sarvam-vision-v1",
+        "language": _map_sarvam_lang(language),
+        "full_text": extracted["full_text"],
+        "page_count": extracted["page_count"],
+        "block_count": extracted["block_count"],
+        "download_url": download_url,
+        "latency_ms": latency_ms,
     }

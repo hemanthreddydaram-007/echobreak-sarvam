@@ -902,5 +902,356 @@ class LogRedactionAndSpeakerCatalogTests(unittest.TestCase):
         self.assertIsNotNone(sarvam_adapter.get_speaker_locale_warning("bulbul:v4-flash", "ta-IN", "shubh_enhi_banking"))
 
 
+class Day3PrismAndMilestone5Tests(unittest.TestCase):
+    def setUp(self):
+        from fastapi.testclient import TestClient
+
+        self.tmp_dir = tempfile.TemporaryDirectory()
+        self.orig_cache_dir = cache_store.CACHE_DIR
+        cache_store.CACHE_DIR = Path(self.tmp_dir.name)
+        self.client = TestClient(api_main.app)
+
+    def tearDown(self):
+        cache_store.CACHE_DIR = self.orig_cache_dir
+        self.tmp_dir.cleanup()
+
+    def test_status_reports_all_7_products(self):
+        r = self.client.get("/api/status")
+        self.assertEqual(r.status_code, 200)
+        names = [p["name"] for p in r.json()["products"]]
+        self.assertEqual(len(names), 7)
+        for expected in (
+            "Bulbul TTS",
+            "Saaras STT",
+            "Mayura Translate",
+            "Sarvam Prism Decisions",
+            "Sarvam 105B LLM",
+            "Sarvam Dictate",
+            "Sarvam Document AI",
+        ):
+            self.assertIn(expected, names)
+
+    def test_prism_gate_triggers_critical_risk_on_high_conf_category(self):
+        import sarvam_adapter
+        from types import SimpleNamespace
+
+        fake_resp = SimpleNamespace(
+            model="sarvam-prism",
+            answers={
+                "critical_fact_loss": SimpleNamespace(noul=0.43),
+                "pronoun_or_role_flip": SimpleNamespace(noul=0.02),
+                "failure_category": SimpleNamespace(
+                    choice="time_or_date_error",
+                    confidence=0.91,
+                    probabilities={"time_or_date_error": 0.91, "none": 0.05},
+                ),
+                "severity": SimpleNamespace(
+                    score=1.2,
+                    confidence=0.32,
+                    legend={"0": "trivial", "1": "minor", "2": "moderate", "3": "major", "4": "critical"},
+                    probabilities={"1": 0.32, "0": 0.25},
+                ),
+            },
+            usage=SimpleNamespace(input_tokens=120, output_tokens=0),
+        )
+        fake_client = SimpleNamespace(
+            decisions=SimpleNamespace(create=lambda **kw: fake_resp)
+        )
+        with patch.object(sarvam_adapter, "get_client", return_value=fake_client):
+            out = sarvam_adapter.run_prism_gate(
+                "7:15 AM ki reach avvandi",
+                ["7:15 కి reach అవ్వండి"],
+                language="te-IN",
+            )
+        self.assertEqual(out["critical_fact_loss"], 0.43)
+        self.assertEqual(out["severity"]["label"], "minor")
+        self.assertTrue(out["critical_risk"])
+        self.assertIn("time_or_date_error=0.91", out["risk_reason"])
+
+        # Cache v2 must ignore stale v1 entry
+        v1_key = cache_store.make_cache_key(
+            "prism",
+            {
+                "original": "7:15 AM",
+                "heard": ["7:15"],
+                "language": "te-IN",
+                "model": "sarvam-prism",
+                "v": 1,
+            },
+        )
+        cache_store.set_cached(v1_key, {"critical_risk": False, "stale": True})
+        with patch.object(api_main, "run_prism_gate", return_value={**out}) as mock_gate:
+            res = self.client.post(
+                "/api/prism",
+                json={"original": "7:15 AM", "heard": ["7:15"], "language": "te-IN", "use_cache": True},
+            )
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.json()["cached"])
+        self.assertTrue(res.json()["critical_risk"])
+        self.assertEqual(mock_gate.call_count, 1)
+
+    def test_dictate_adapter_maps_odia_and_omits_empty_vocab(self):
+        import sarvam_adapter
+        from types import SimpleNamespace
+
+        captured = {}
+
+        def fake_transcribe(**kw):
+            captured.update(kw)
+            return SimpleNamespace(
+                transcript="otp 192837",
+                text="OTP 192837",
+                model="dictate-v1-2026-11-11",
+                language_code="or-IN",
+                corrections=[],
+                degraded=None,
+                request_id="dict_1",
+                usage=SimpleNamespace(audio_duration_s=1.2, words=2, llm_input_tokens=10, llm_output_tokens=5),
+            )
+
+        fake_client = SimpleNamespace(dictate=SimpleNamespace(transcribe=fake_transcribe))
+        with patch.object(sarvam_adapter, "get_client", return_value=fake_client):
+            out = sarvam_adapter.run_dictate_stt(b"RIFF", language_code="od-IN", vocabulary=[])
+        self.assertEqual(captured["language_code"], "or-IN")
+        self.assertNotIn("vocabulary", captured)
+        self.assertEqual(out["request_id"], "dict_1")
+
+    def test_dictate_compare_validation_cache_and_redaction(self):
+        # Invalid language -> 422
+        self.assertEqual(
+            self.client.post(
+                "/api/dictate-compare",
+                json={"text": "PNR 651209", "language": "xx-XX"},
+            ).status_code,
+            422,
+        )
+        # Whitespace-only -> 400
+        self.assertEqual(
+            self.client.post(
+                "/api/dictate-compare",
+                json={"text": "   ", "language": "en-IN"},
+            ).status_code,
+            400,
+        )
+        # Vocab entry > 80 chars -> 422
+        self.assertEqual(
+            self.client.post(
+                "/api/dictate-compare",
+                json={"text": "PNR 651209", "language": "en-IN", "vocabulary": ["x" * 81]},
+            ).status_code,
+            422,
+        )
+
+        fake_wav = make_test_wav_b64(0.1, 16000)
+        payload = {
+            "text": "Mee train 7:15 AM",
+            "language": "te-IN",
+            "model": "bulbul:v4-flash",
+            "vocabulary": ["7:15 AM", " ", "7:15 am"],
+            "use_cache": True,
+        }
+        with (
+            patch.object(
+                api_main,
+                "run_tts",
+                return_value={
+                    "audio_base64": fake_wav,
+                    "latency_ms": 100.0,
+                    "model": "bulbul:v4-flash",
+                    "model_tier": "production",
+                    "speaker": "simran_en_customer",
+                    "request_id": "tts_d_1",
+                },
+            ) as mock_tts,
+            patch.object(
+                api_main,
+                "run_stt_bytes",
+                return_value={
+                    "transcript": "Mee train 7:15",
+                    "words": [],
+                    "stt_model": "saaras:v4",
+                    "latency_ms": 90.0,
+                    "request_id": "saaras_d_1",
+                },
+            ) as mock_saaras,
+            patch.object(
+                api_main,
+                "run_dictate_stt",
+                return_value={
+                    "transcript": "mee train 7 15 am",
+                    "text": "Mee train 7:15 AM",
+                    "stt_model": "dictate-v1",
+                    "vocabulary_used": ["7:15 AM"],
+                    "corrections": [{"heard": "7 15 am", "wrote": "7:15 AM", "source": "vocabulary"}],
+                    "degraded": None,
+                    "latency_ms": 120.0,
+                    "request_id": "dictate_d_1",
+                    "usage": {},
+                },
+            ) as mock_dictate,
+        ):
+            r1 = self.client.post("/api/dictate-compare", json=payload)
+            self.assertEqual(r1.status_code, 200)
+            b1 = r1.json()
+            self.assertFalse(b1["cached"])
+            self.assertEqual(b1["winner"], "dictate")
+            self.assertEqual(b1["vocabulary"], ["7:15 AM"])
+            self.assertEqual(len(b1["dictate"]["corrections"]), 1)
+
+            # Second identical call hits disk cache (0 upstream calls)
+            r2 = self.client.post("/api/dictate-compare", json=payload)
+            self.assertEqual(r2.status_code, 200)
+            self.assertTrue(r2.json()["cached"])
+            self.assertEqual(mock_tts.call_count, 1)
+            self.assertEqual(mock_saaras.call_count, 1)
+            self.assertEqual(mock_dictate.call_count, 1)
+
+        # Redaction on SDK failure
+        with (
+            patch.dict(os.environ, {"SARVAM_API_KEY": "secret-dictate-key-99"}),
+            patch.object(api_main, "run_tts", side_effect=RuntimeError("boom secret-dictate-key-99")),
+        ):
+            err = self.client.post(
+                "/api/dictate-compare",
+                json={"text": "Unique redaction check", "language": "en-IN", "use_cache": False},
+            )
+        self.assertEqual(err.status_code, 502)
+        self.assertNotIn("secret-dictate-key-99", err.text)
+        self.assertIn("[REDACTED]", err.text)
+
+    def test_doc_ai_parse_polling_and_failure_redaction(self):
+        import sarvam_adapter
+        from types import SimpleNamespace
+
+        statuses = iter([
+            SimpleNamespace(status="running", error=None),
+            SimpleNamespace(status="completed", error=None),
+        ])
+        fake_results = SimpleNamespace(
+            documents=[
+                SimpleNamespace(
+                    pages=[
+                        SimpleNamespace(
+                            page_num=1,
+                            blocks=[
+                                SimpleNamespace(reading_order=2, text="7:15 AM Platform 4"),
+                                SimpleNamespace(reading_order=1, text="PNR 651209 Confirmed"),
+                            ],
+                        )
+                    ]
+                )
+            ]
+        )
+        fake_client = SimpleNamespace(
+            doc_ai=SimpleNamespace(
+                parse=lambda **kw: SimpleNamespace(job_id="job_poll_1", status="pending"),
+                get_status=lambda job_id: next(statuses),
+                get_results=lambda job_id, format="json": fake_results,
+            )
+        )
+        with patch.object(sarvam_adapter, "get_client", return_value=fake_client):
+            res = sarvam_adapter.run_doc_ai_parse(
+                b"%PDF-1.4", "ticket.pdf", "application/pdf", language="od-IN", poll_interval_s=0.0
+            )
+        self.assertEqual(res["status"], "completed")
+        self.assertEqual(res["language"], "or-IN")
+        self.assertEqual(res["page_count"], 1)
+        self.assertEqual(res["block_count"], 2)
+        self.assertEqual(res["full_text"], "PNR 651209 Confirmed\n7:15 AM Platform 4")
+
+        # Failed terminal status raises with redacted message
+        fail_client = SimpleNamespace(
+            doc_ai=SimpleNamespace(
+                parse=lambda **kw: SimpleNamespace(job_id="job_fail_1", status="pending"),
+                get_status=lambda job_id: SimpleNamespace(status="failed", error="secret-doc-key-55"),
+            )
+        )
+        with (
+            patch.dict(os.environ, {"SARVAM_API_KEY": "secret-doc-key-55"}),
+            patch.object(sarvam_adapter, "get_client", return_value=fail_client),
+        ):
+            with self.assertRaises(RuntimeError) as ctx:
+                sarvam_adapter.run_doc_ai_parse(
+                    b"%PDF-1.4", "bad.pdf", "application/pdf", poll_interval_s=0.0
+                )
+        self.assertNotIn("secret-doc-key-55", str(ctx.exception))
+        self.assertIn("[REDACTED]", str(ctx.exception))
+
+    def test_doc_extract_validation_size_limit_and_cache(self):
+        # Unsupported extension -> 400
+        self.assertEqual(
+            self.client.post(
+                "/api/doc-extract",
+                data={"language": "en-IN"},
+                files={"file": ("notes.txt", b"hello", "text/plain")},
+            ).status_code,
+            400,
+        )
+        # Unsupported language -> 400
+        self.assertEqual(
+            self.client.post(
+                "/api/doc-extract",
+                data={"language": "xx-XX"},
+                files={"file": ("doc.pdf", b"%PDF-1.4", "application/pdf")},
+            ).status_code,
+            400,
+        )
+        # Empty file -> 400
+        self.assertEqual(
+            self.client.post(
+                "/api/doc-extract",
+                data={"language": "en-IN"},
+                files={"file": ("empty.pdf", b"", "application/pdf")},
+            ).status_code,
+            400,
+        )
+        # Oversized (> 5 MB) -> 413
+        oversized = b"x" * (api_main.MAX_DOC_BYTES + 1)
+        self.assertEqual(
+            self.client.post(
+                "/api/doc-extract",
+                data={"language": "en-IN"},
+                files={"file": ("big.png", oversized, "image/png")},
+            ).status_code,
+            413,
+        )
+
+        long_text = " ".join(f"word{i}" for i in range(120))
+        with patch.object(
+            api_main,
+            "run_doc_ai_parse",
+            return_value={
+                "job_id": "job_api_1",
+                "status": "completed",
+                "model": "sarvam-vision-v1",
+                "language": "en-IN",
+                "full_text": long_text,
+                "page_count": 1,
+                "block_count": 1,
+                "download_url": None,
+                "latency_ms": 320.0,
+            },
+        ) as mock_parse:
+            r1 = self.client.post(
+                "/api/doc-extract",
+                data={"language": "en-IN", "use_cache": "true"},
+                files={"file": ("ticket.png", b"\x89PNG\r\n\x1a\nfake", "image/png")},
+            )
+            self.assertEqual(r1.status_code, 200)
+            b1 = r1.json()
+            self.assertFalse(b1["cached"])
+            self.assertTrue(b1["truncated"])
+            self.assertLessEqual(len(b1["preview_text"]), 500)
+
+            r2 = self.client.post(
+                "/api/doc-extract",
+                data={"language": "en-IN", "use_cache": "true"},
+                files={"file": ("ticket.png", b"\x89PNG\r\n\x1a\nfake", "image/png")},
+            )
+            self.assertEqual(r2.status_code, 200)
+            self.assertTrue(r2.json()["cached"])
+            self.assertEqual(mock_parse.call_count, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

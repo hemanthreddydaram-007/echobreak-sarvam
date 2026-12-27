@@ -4,17 +4,19 @@
 
 Built for the **Sarvam End Hackathon — Special Track (Beta Testing)**.
 
-> **Current branch status (rebasing Milestone 4 onto `v0.3.0`):** EchoBreak `v0.3.0` offline engineering is combined with **Milestone 4** (`sarvam-prism` calibrated severity gate via `POST /api/prism` + dedicated **3-Run Flakiness Verifier** UI in `web/components/BugVerifier.tsx`). **Live production deployments on Render and Vercel currently still serve `main` (`v0.2.0`).** See [Validation Status](#16-validation-status-and-truthful-evidence) before relying on any live claim.
+> **Current status (`main`):** EchoBreak integrates **7 Sarvam products and 10 workspace tabs**, combining `v0.3.0` hardening, **Milestone 4** (`sarvam-prism` calibrated severity gate with `risk_reason` / category-probability rule `v2` + **3-Run Flakiness Verifier** UI), live **Dashboard** coverage refresh, and **Milestone 5** (**Sarvam Dictate** `POST /api/dictate-compare` + **Sarvam Document AI** `POST /api/doc-extract`). See [Validation Status](#16-validation-status-and-truthful-evidence).
 
-## Sarvam Products Integrated (5)
+## Sarvam Products Integrated (7)
 
 | Product | Model / Endpoint | Role in EchoBreak |
 | :--- | :--- | :--- |
 | **Bulbul (TTS)** | `bulbul:v4-flash`, `bulbul:v3` | Multi-round speech synthesis with speaker, pace (0.5x–2.0x), and preprocessing toggles |
 | **Saaras (STT)** | `saaras:v4` (`codemix`) | Transcription with word-level timestamps powering clickable audio jump chips |
 | **Mayura (Translate)** | `mayura:v1` | One-click prompt translation into 10 Indian languages (native or Romanised) + automatic English back-translation of Round N |
-| **Sarvam Prism (Decisions)** | `sarvam-prism` (`POST /api/prism`) | Calibrated System-1 severity gate scoring `critical_fact_loss`, `pronoun_or_role_flip`, `failure_category`, and severity alongside 105B |
+| **Sarvam Prism (Decisions)** | `sarvam-prism` (`POST /api/prism`) | Calibrated System-1 severity gate scoring `critical_fact_loss`, `pronoun_or_role_flip`, `failure_category`, and severity alongside 105B (triggers `critical_risk` on `critical_fact_loss >= 0.5`, `pronoun_or_role_flip >= 0.5`, `major`/`critical` severity, or critical category probability `>= 0.65`) |
 | **Sarvam 105B (LLM)** | `sarvam-105b` | Automated drift diagnosis separating real dropouts/mutations from harmless script flips |
+| **Sarvam Dictate (STT v1)** | `dictate-v1` (`POST /api/dictate-compare`) | Side-by-side STT A/B benchmark vs. Saaras v4 on the same Bulbul WAV with custom PNR/OTP/domain vocabulary biasing |
+| **Sarvam Document AI** | `sarvam-vision-v1` (`POST /api/doc-extract`) | PDF/PNG/JPEG (max 5 MB) OCR parse via `client.doc_ai` feeding extracted text straight into the drift loop |
 
 ---
 
@@ -102,7 +104,7 @@ echobreak-sarvam/
 ├── .github/workflows/ci.yml   # Backend unittest + frontend tsc/build CI
 ├── backend/                   # FastAPI API, Sarvam adapter, drift eval, CLI validator, tests
 ├── docs/                      # Architecture, audits, ledgers, protocols, handover docs
-├── web/                       # Next.js 16 frontend (App Router, 8 tabs, 5 components)
+├── web/                       # Next.js 16 frontend (App Router, 10 tabs, 7 components)
 └── render.yaml                # Render deployment configuration
 ```
 
@@ -180,17 +182,16 @@ npm run build
 
 ## 14. Deployment Information
 
-- **Live Frontend (Vercel):** `https://echobreak-sarvam.vercel.app` (currently `main` / `v0.2.0`)
-- **Live Backend (Render):** `https://echobreak-sarvam.onrender.com/docs` (currently `main` / `v0.2.0`)
-- **`v0.3.0` (`feature/echobreak-v0.3-beta-testing`):** Not yet merged or deployed.
+- **Live Frontend (Vercel):** `https://echobreak-sarvam.vercel.app` (tracks `main` — 7 Sarvam products, 10 tabs)
+- **Live Backend (Render):** `https://echobreak-sarvam.onrender.com/docs` (tracks `main` — 7 Sarvam products, `v0.3.0+`)
 
 ## 15. Current Limitations and Known Blockers
 
 1. **`PREVIEW_TTS_MODEL` unset (`BLOCKED`):** Official Sarvam Early Preview model ID has not been supplied.
-2. **Human baselines empty:** `backend/baselines.json` is currently `[]`.
-3. **Partial live API validation:** Only `bulbul:v4-flash` and `saaras:v4` have verified live calls. `mayura:v1`, `sarvam-105b`, multi-round live loops, and the full 11-locale matrix remain **NOT TESTED** live pending Indus credit-balance verification (budget ceiling: 750 credits, 250 reserve).
+2. **Human baselines empty:** `backend/baselines.json` is currently `[]` (backend endpoints live; no baseline upload UI yet).
+3. **Partial 11-locale live coverage:** Live E2E has verified `te_codemix_roman` (3-round + cache hit + Flakiness Verifier) and `od_codemix_native` (1-round) across Bulbul, Saaras, Mayura back-translation, Prism, and 105B. Remaining presets stay `NOT TESTED` live to conserve API credits.
 4. **Cross-locale speaker fallback:** 9 non-EN/non-HI locales fall back to `simran_en_customer` on `bulbul:v4-flash`.
-5. **`v0.3.0` undeployed:** Render and Vercel still serve `v0.2.0`.
+5. **Unmerged side branch:** `origin/feature/echobreak-v0.3-beta-testing` contains `fa56688` (Linux lockfile, D1–D4 CLI, preview blueprint) not merged into `main`.
 
 ## 16. Validation Status and Truthful Evidence
 

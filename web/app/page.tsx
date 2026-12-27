@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BugVerifier } from "@/components/BugVerifier";
+import { DictateCompare } from "@/components/DictateCompare";
+import { DocToVoice } from "@/components/DocToVoice";
 import { DriftChart } from "@/components/DriftChart";
 import { HistoryAndEval } from "@/components/HistoryAndEval";
 import { StatusPanel } from "@/components/StatusPanel";
@@ -52,6 +54,8 @@ type TabId =
   | "runner"
   | "verifier"
   | "compare"
+  | "dictate"
+  | "docai"
   | "suite"
   | "drift"
   | "history"
@@ -62,6 +66,8 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "runner", label: "Run a Test" },
   { id: "verifier", label: "Flakiness Verifier" },
   { id: "compare", label: "Model Comparison" },
+  { id: "dictate", label: "Dictate A/B" },
+  { id: "docai", label: "Doc to Voice" },
   { id: "suite", label: "Multilingual Suite" },
   { id: "drift", label: "Drift & Audio Analysis" },
   { id: "history", label: "History, Eval & Reports" },
@@ -139,6 +145,16 @@ export default function HomePage() {
 
   const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
 
+  const refreshCasesCoverage = async () => {
+    try {
+      const data = await fetchCases(1);
+      if (data.cases?.length) setCases(data.cases);
+      setCoverage(data.coverage || []);
+    } catch {
+      // Non-fatal: keep existing preset/coverage view if refresh fails.
+    }
+  };
+
   const refreshHistoryAndEvals = async (
     modeOverride?: "demo" | "reviewer",
     tokenOverride?: string
@@ -213,6 +229,7 @@ export default function HomePage() {
       setAuthStatusMsg(
         "Reviewer access unlocked (in-memory only; refreshing clears token). Shared token proves access, not individual identity."
       );
+      void refreshCasesCoverage();
     } catch (err) {
       setAdminToken("");
       setAccessMode("demo");
@@ -236,6 +253,7 @@ export default function HomePage() {
     setAuthIsError(false);
     setAuthStatusMsg("Token cleared. Switched back to PUBLIC DEMO — UNVERIFIED DATA.");
     void refreshHistoryAndEvals("demo", "");
+    void refreshCasesCoverage();
   };
 
   const refreshStatus = async () => {
@@ -446,6 +464,7 @@ export default function HomePage() {
         );
       }
       await refreshHistoryAndEvals();
+      void refreshCasesCoverage();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -478,6 +497,7 @@ export default function HomePage() {
       setLastTestId(res.test_id);
       setSelectedTestId(res.test_id);
       await refreshHistoryAndEvals();
+      void refreshCasesCoverage();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Bug verification failed");
     } finally {
@@ -506,6 +526,7 @@ export default function HomePage() {
       setLastTestId(res.test_id);
       setSelectedTestId(res.test_id);
       await refreshHistoryAndEvals();
+      void refreshCasesCoverage();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Model comparison failed");
     } finally {
@@ -598,12 +619,12 @@ export default function HomePage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-white">EchoBreak</h1>
             <p className="text-sm text-slate-400">
-              Sarvam AI Beta Testing, Model Comparison, Sarvam Prism &amp; Acoustic Drift QA Lab
+              Sarvam AI Beta Testing, Prism, Dictate, Document AI &amp; Acoustic Drift QA Lab
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full bg-orange-500/15 px-3 py-1 font-medium text-orange-300 ring-1 ring-orange-500/30">
-              5 Sarvam Products &middot; 11 Locales
+              {statusData?.products?.length || 7} Sarvam Products &middot; 11 Locales
             </span>
             <span
               className={`rounded-full px-3 py-1 font-medium ${
@@ -820,8 +841,11 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* SHARED TEST CONTROLS (shown on runner, verifier & compare) */}
-        {(activeTab === "runner" || activeTab === "compare" || activeTab === "verifier") && (
+        {/* SHARED TEST CONTROLS (shown on runner, verifier, compare & dictate) */}
+        {(activeTab === "runner" ||
+          activeTab === "compare" ||
+          activeTab === "verifier" ||
+          activeTab === "dictate") && (
           <section className="mb-6 rounded-xl border border-slate-800 bg-slate-900/70 p-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <label className="flex flex-col gap-1 text-xs text-slate-300">
@@ -876,15 +900,7 @@ export default function HomePage() {
                 </select>
               </label>
 
-              {activeTab === "verifier" ? (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("runner")}
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
-                >
-                  Back to Drift Loop
-                </button>
-              ) : activeTab === "compare" ? (
+              {activeTab === "compare" ? (
                 <label className="flex flex-col gap-1 text-xs text-slate-300">
                   Baseline Model
                   <select
@@ -916,20 +932,36 @@ export default function HomePage() {
                 </label>
               )}
 
-              <label className="flex flex-col gap-1 text-xs text-slate-300">
-                Rounds
-                <select
-                  value={roundsCount}
-                  onChange={(e) => setRoundsCount(Number(e.target.value))}
-                  className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                >
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <option key={n} value={n}>
-                      {n} rounds
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {activeTab === "verifier" ? (
+                <div className="flex flex-col gap-1 text-xs text-slate-300">
+                  <span>Passes</span>
+                  <div className="rounded-lg border border-slate-700/70 bg-slate-950/60 px-3 py-2 text-sm text-slate-300">
+                    3&times; single-pass
+                  </div>
+                </div>
+              ) : activeTab === "dictate" ? (
+                <div className="flex flex-col gap-1 text-xs text-slate-300">
+                  <span>Mode</span>
+                  <div className="rounded-lg border border-slate-700/70 bg-slate-950/60 px-3 py-2 text-sm text-slate-300">
+                    1&times; A/B (codemix)
+                  </div>
+                </div>
+              ) : (
+                <label className="flex flex-col gap-1 text-xs text-slate-300">
+                  Rounds
+                  <select
+                    value={roundsCount}
+                    onChange={(e) => setRoundsCount(Number(e.target.value))}
+                    className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                  >
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>
+                        {n} {n === 1 ? "round" : "rounds"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
 
             <div className="mt-4 flex flex-wrap items-center gap-6 text-xs text-slate-300">
@@ -1012,7 +1044,7 @@ export default function HomePage() {
                 placeholder="Enter text to stress-test (or translate from English using Mayura)..."
                 className="flex-1 rounded-lg border border-slate-700 bg-slate-950 p-3 text-sm text-white focus:border-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500/40"
               />
-              {activeTab === "verifier" ? (
+              {activeTab === "verifier" || activeTab === "dictate" ? (
                 <button
                   type="button"
                   onClick={() => setActiveTab("runner")}
@@ -1224,6 +1256,11 @@ export default function HomePage() {
                     <p className="text-xs text-amber-300">{prismError}</p>
                   ) : prism ? (
                     <div className="space-y-3 text-xs">
+                      {prism.critical_risk && prism.risk_reason && (
+                        <div className="rounded-md border border-rose-500/40 bg-rose-950/30 px-2.5 py-1.5 text-[11px] text-rose-200">
+                          Gate trigger: <code>{prism.risk_reason}</code>
+                        </div>
+                      )}
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-slate-400">Severity</span>
                         <span className="font-semibold uppercase text-white">
@@ -1367,6 +1404,34 @@ export default function HomePage() {
               setLastTestId(res.test_id);
               setSelectedTestId(res.test_id);
               void refreshHistoryAndEvals();
+              void refreshCasesCoverage();
+            }}
+          />
+        </div>
+
+        {/* DICTATE A/B TAB (kept mounted to preserve completed comparison) */}
+        <div className={activeTab === "dictate" ? "" : "hidden"}>
+          <DictateCompare
+            text={text}
+            language={language}
+            model={model}
+            speaker={speaker}
+            pace={pace}
+            enablePreprocessing={enablePreprocessing}
+            useCache={useCache}
+          />
+        </div>
+
+        {/* DOCUMENT AI SCAN-TO-VOICE TAB (kept mounted to preserve extraction) */}
+        <div className={activeTab === "docai" ? "" : "hidden"}>
+          <DocToVoice
+            defaultLanguage={language}
+            useCache={useCache}
+            onLoadIntoLoop={(extractedText, docLang) => {
+              setSelectedCaseId("");
+              setLanguage(docLang);
+              setText(extractedText);
+              setActiveTab("runner");
             }}
           />
         </div>

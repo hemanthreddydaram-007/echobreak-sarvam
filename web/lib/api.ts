@@ -427,12 +427,120 @@ export interface PrismResponse {
     probabilities: Record<string, number>;
   };
   critical_risk: boolean;
+  risk_reason?: string | null;
   latency_ms: number;
   usage: {
     input_tokens: number;
     output_tokens: number;
   };
   cached: boolean;
+}
+
+export interface DictateCorrection {
+  heard: string;
+  wrote: string;
+  source: string;
+}
+
+export interface DictateCompareResponse {
+  test_id: string;
+  timestamp: string;
+  original: string;
+  language: string;
+  model: string;
+  speaker: string;
+  pace: number;
+  enable_preprocessing: boolean;
+  vocabulary: string[];
+  audio?: string;
+  audio_metadata?: AudioMetadata;
+  tts_latency_ms: number;
+  tts_request_id: string | null;
+  tts_cached?: boolean;
+  saaras: {
+    model: string;
+    heard: string;
+    latency_ms: number;
+    request_id: string | null;
+    wer: number;
+    cer: number;
+    errors: DriftError[];
+    harmless_candidate_count?: number;
+    critical_or_high_count?: number;
+  };
+  dictate: {
+    model: string;
+    heard: string;
+    raw_transcript: string;
+    corrections: DictateCorrection[];
+    degraded: string | null;
+    vocabulary_used: string[];
+    latency_ms: number;
+    request_id: string | null;
+    wer: number;
+    cer: number;
+    errors: DriftError[];
+    harmless_candidate_count?: number;
+    critical_or_high_count?: number;
+  };
+  winner: "dictate" | "saaras" | "tie";
+  winner_reason: string;
+  cached: boolean;
+  warnings?: string[];
+}
+
+export interface DocExtractResponse {
+  job_id: string;
+  status: string;
+  model: string;
+  language: string;
+  filename: string;
+  content_type: string;
+  byte_size: number;
+  page_count: number;
+  block_count: number;
+  full_text: string;
+  preview_text: string;
+  truncated: boolean;
+  download_url?: string | null;
+  latency_ms: number;
+  cached: boolean;
+}
+
+export async function runDictateCompare(payload: {
+  text: string;
+  language: string;
+  model: string;
+  speaker: string;
+  pace: number;
+  enable_preprocessing: boolean;
+  vocabulary: string[];
+  use_cache: boolean;
+}): Promise<DictateCompareResponse> {
+  const res = await fetch(`${API_URL}/api/dictate-compare`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Dictate A/B comparison failed"));
+  return res.json();
+}
+
+export async function runDocExtract(
+  file: File,
+  language: string,
+  useCache = true
+): Promise<DocExtractResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("language", language);
+  form.append("use_cache", String(useCache));
+  const res = await fetch(`${API_URL}/api/doc-extract`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) throw new Error(await parseError(res, "Document AI extraction failed"));
+  return res.json();
 }
 
 export async function runPrism(
