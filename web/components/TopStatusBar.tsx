@@ -18,7 +18,7 @@ export const FEATURED_PRESETS = [
   },
   {
     caseId: "hi_codemix_native",
-    label: "🇮🇳 Hindi Code-Mix",
+    label: "अ Hindi Code-Mix",
     bg: "bg-[#00D084]/18",
     activeBg: "bg-[#00D084] text-[#0F0F12]",
   },
@@ -40,6 +40,7 @@ interface TopStatusBarProps {
   onOpenMobileMenu: () => void;
   onSelectFeaturedPreset: (caseId: string) => void;
   activeCaseId: string;
+  hideFeaturedPresets?: boolean;
 }
 
 export function TopStatusBar({
@@ -58,6 +59,7 @@ export function TopStatusBar({
   onOpenMobileMenu,
   onSelectFeaturedPreset,
   activeCaseId,
+  hideFeaturedPresets = false,
 }: TopStatusBarProps) {
   const [authOpen, setAuthOpen] = useState(false);
 
@@ -120,23 +122,25 @@ export function TopStatusBar({
 
         {/* Right: Bento sticker preset pills + Public Demo button */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="hidden items-center gap-1.5 xl:flex">
-            {FEATURED_PRESETS.map((p) => {
-              const selected = activeCaseId === p.caseId;
-              return (
-                <button
-                  key={p.caseId}
-                  type="button"
-                  onClick={() => onSelectFeaturedPreset(p.caseId)}
-                  className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 text-[11px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${
-                    selected ? p.activeBg : `${p.bg} text-[#0F0F12]`
-                  }`}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </div>
+          {!hideFeaturedPresets && (
+            <div className="hidden items-center gap-1.5 xl:flex">
+              {FEATURED_PRESETS.map((p) => {
+                const selected = activeCaseId === p.caseId;
+                return (
+                  <button
+                    key={p.caseId}
+                    type="button"
+                    onClick={() => onSelectFeaturedPreset(p.caseId)}
+                    className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 text-[11px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${
+                      selected ? p.activeBg : `${p.bg} text-[#0F0F12]`
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <button
             type="button"

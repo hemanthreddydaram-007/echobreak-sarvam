@@ -64,13 +64,24 @@ interface RunnerControlsProps {
 const inputCls =
   "w-full rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-1.5 text-xs font-semibold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]";
 
+function shortModelLabel(m: ModelOption): string {
+  if (m.id === "bulbul:v4-flash") return "Bulbul v4 Flash";
+  if (m.id === "bulbul:v3") return "Bulbul v3";
+  if (m.tier === "beta_preview") return "Preview TTS";
+  return m.label.replace(/\s*\([^)]*\)\s*/g, "").trim() || m.id;
+}
+
 function TactileSwitch({
   label,
+  title,
+  ariaLabel,
   checked,
   onChange,
   onColor,
 }: {
   label: string;
+  title?: string;
+  ariaLabel?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
   onColor: string;
@@ -80,6 +91,8 @@ function TactileSwitch({
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={ariaLabel}
+      title={title}
       onClick={() => onChange(!checked)}
       className={`flex w-full items-center justify-between gap-1.5 rounded-full border-2 border-[#0F0F12] px-2.5 py-1 text-left text-[10px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none ${
         checked ? onColor : "bg-[#FFFFFF] text-[#52525B]"
@@ -200,7 +213,7 @@ export function RunnerControls({
             >
               {models.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.label} [{m.tier || "production"}]
+                  {shortModelLabel(m)}
                 </option>
               ))}
             </select>
@@ -217,7 +230,7 @@ export function RunnerControls({
             >
               {models.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.label} [{m.tier || "production"}]
+                  {shortModelLabel(m)}
                 </option>
               ))}
             </select>
@@ -341,9 +354,11 @@ export function RunnerControls({
               onColor="bg-[#CCFF00] text-[#0F0F12]"
             />
           </div>
-          <div className={isStacked ? "" : "min-w-[195px]"}>
+          <div className={isStacked ? "" : "min-w-[165px]"}>
             <TactileSwitch
-              label="Cache · 0¢"
+              label="Cache"
+              title="Use disk cache (0 credits on cache hit)"
+              ariaLabel="Use disk cache (0 credits on cache hit)"
               checked={useCache}
               onChange={onUseCacheChange}
               onColor="bg-[#00D084] text-[#0F0F12]"

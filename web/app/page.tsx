@@ -79,7 +79,7 @@ const QUICK_START_CARDS = [
     badge: "CODE-MIX BASELINE",
     accentBar: "bg-[#00D084] text-[#0F0F12]",
     cardBg: "bg-[#FFFFFF]",
-    title: "🇮🇳 Hindi Code-Mix",
+    title: "अ Hindi Code-Mix",
     locale: "hi-IN",
     detail:
       "Native Devanagari + English order alert routed through aparna_hi_customer.",
@@ -740,6 +740,7 @@ export default function HomePage() {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
           onSelectFeaturedPreset={handleQuickLoadPreset}
           activeCaseId={selectedCaseId}
+          hideFeaturedPresets={activeTab === "runner" && rounds.length === 0}
         />
 
         <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-5">
@@ -875,14 +876,14 @@ export default function HomePage() {
                   <div className="space-y-5">
                     <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#0F0F12] sm:p-6">
                       <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="max-w-xl">
+                        <div className="min-w-0 flex-1">
                           <span className="inline-block rounded-full border-2 border-[#0F0F12] bg-[#CCFF00] px-2.5 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider shadow-[2px_2px_0px_#0F0F12]">
                             7-Product Audio QA Studio
                           </span>
-                          <h2 className="mt-3 text-2xl font-extrabold leading-[1.08] tracking-[-0.03em] text-[#0F0F12] sm:text-3xl">
+                          <h2 className="mt-3 text-balance text-2xl font-extrabold leading-tight tracking-[-0.03em] text-[#0F0F12] xl:text-[26px]">
                             Break Indian voice pipelines before users do.
                           </h2>
-                          <p className="mt-2 text-xs font-medium leading-relaxed text-[#52525B] sm:text-sm">
+                          <p className="mt-2 max-w-2xl text-xs font-medium leading-relaxed text-[#52525B] sm:text-sm">
                             Run multi-round TTS &rarr; STT telephone loops, score calibrated factual risk with Sarvam Prism, and catch silent AM/PM drops masked by misleading WER.
                           </p>
                         </div>
