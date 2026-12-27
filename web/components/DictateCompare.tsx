@@ -86,8 +86,8 @@ export function DictateCompare({
   };
 
   const winnerBadge = (winner: DictateCompareResponse["winner"]) => {
-    if (winner === "dictate") return "bg-[#00D084] text-[#0F0F12]";
-    if (winner === "saaras") return "bg-[#7C3AED] text-white";
+    if (winner === "dictate") return "bg-[#059669] text-white";
+    if (winner === "saaras") return "bg-[#0F0F12] text-white";
     return "bg-[#F0ECE1] text-[#0F0F12]";
   };
 
@@ -109,10 +109,14 @@ export function DictateCompare({
           <div className="flex items-center gap-2">
             {result && (
               <span
-                className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] ${
-                  result.cached ? "bg-[#00D084] text-[#0F0F12]" : "bg-[#F0ECE1] text-[#0F0F12]"
+                className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] ${
+                  result.cached ? "bg-[#FFFFFF] text-[#0F0F12]" : "bg-[#F0ECE1] text-[#0F0F12]"
                 }`}
               >
+                <span
+                  className={`h-2 w-2 rounded-full ${result.cached ? "bg-[#059669]" : "bg-[#71717A]"}`}
+                  aria-hidden="true"
+                />
                 {result.cached ? "CACHE HIT · 0 CREDITS" : "LIVE API"}
               </span>
             )}
@@ -135,7 +139,7 @@ export function DictateCompare({
             <button
               type="button"
               onClick={handleSeed}
-              className="rounded-full border-2 border-[#0F0F12] bg-[#F0ECE1] px-2.5 py-0.5 text-[11px] font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#CCFF00]"
+              className="rounded-full border-2 border-[#0F0F12] bg-[#F0ECE1] px-2.5 py-0.5 text-[11px] font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#FFFFFF]"
             >
               Auto-seed from prompt
             </button>
@@ -149,7 +153,7 @@ export function DictateCompare({
               setVocabText(e.target.value);
             }}
             placeholder="PNR, OTP, 7:15 AM, 651209, Tirupati..."
-            className="w-full rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-2.5 font-mono text-xs font-semibold text-[#0F0F12] placeholder-[#71717A] shadow-[2px_2px_0px_#0F0F12] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+            className="w-full rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-2.5 font-mono text-xs font-semibold text-[#0F0F12] placeholder-[#71717A] shadow-[2px_2px_0px_#0F0F12] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F0F12]"
           />
         </div>
       </div>
@@ -216,7 +220,7 @@ export function DictateCompare({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-extrabold text-[#0F0F12]">{title}</h3>
                   <div className="flex flex-wrap gap-1.5 font-mono text-[11px] font-bold">
-                    <span className="rounded-full border-2 border-[#0F0F12] bg-[#7C3AED] px-2 py-0.5 text-white">
+                    <span className="rounded-full border-2 border-[#0F0F12] bg-[#0F0F12] px-2 py-0.5 text-white">
                       WER {data.wer.toFixed(3)}
                     </span>
                     <span className="rounded-full border-2 border-[#0F0F12] bg-[#F0ECE1] px-2 py-0.5">
@@ -242,7 +246,7 @@ export function DictateCompare({
                   )}
 
                 {isDictate && result.dictate.degraded && (
-                  <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FFB800]/30 px-2.5 py-1.5 text-[11px] font-bold text-[#0F0F12]">
+                  <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FEF3C7] px-2.5 py-1.5 text-[11px] font-bold text-[#92400E]">
                     Finishing step degraded:{" "}
                     <code className="font-mono">{result.dictate.degraded}</code>
                   </div>
@@ -257,7 +261,7 @@ export function DictateCompare({
                       {result.dictate.corrections.map((c, idx) => (
                         <span
                           key={idx}
-                          className="rounded-full border-2 border-[#0F0F12] bg-[#00D084] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#0F0F12]"
+                          className="rounded-full border-[1.5px] border-[#059669] bg-[#ECFDF5] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#065F46]"
                         >
                           {c.heard} &rarr; {c.wrote} ({c.source})
                         </span>
@@ -271,9 +275,9 @@ export function DictateCompare({
                     {data.errors.map((err, idx) => (
                       <span
                         key={idx}
-                        className={`rounded-full border-2 border-[#0F0F12] px-2.5 py-0.5 text-[10px] font-bold ${
+                        className={`rounded-full border-[1.5px] border-[#0F0F12] px-2.5 py-0.5 text-[10px] font-bold ${
                           err.is_harmless_candidate
-                            ? "bg-[#FFB800]/35 text-[#0F0F12]"
+                            ? "bg-[#FEF3C7] text-[#92400E]"
                             : "bg-[#D4143D] text-white"
                         }`}
                       >
@@ -285,7 +289,7 @@ export function DictateCompare({
                     ))}
                   </div>
                 ) : (
-                  <div className="text-xs font-extrabold text-[#047857]">
+                  <div className="text-xs font-extrabold text-[#065F46]">
                     Exact match (0 diffs).
                   </div>
                 )}

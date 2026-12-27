@@ -54,21 +54,22 @@ export function SuiteTable({
           {coverage.map((c) => (
             <div
               key={c.language}
-              className={`rounded-2xl border-2 border-[#0F0F12] p-3 text-xs shadow-[3px_3px_0px_#0F0F12] ${
-                c.status === "TESTED" ? "bg-[#00D084]/25" : "bg-[#FFFFFF]"
-              }`}
+              className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-3 text-xs shadow-[3px_3px_0px_#0F0F12]"
             >
               <div className="flex items-center justify-between gap-1">
                 <span className="font-mono font-extrabold text-[#0F0F12]">
                   {c.language}
                 </span>
                 <span
-                  className={`rounded-full border border-[#0F0F12] px-1.5 py-0.5 font-mono text-[9px] font-extrabold ${
+                  className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 font-mono text-[9px] font-extrabold ${
                     c.status === "TESTED"
-                      ? "bg-[#00D084] text-[#0F0F12]"
-                      : "bg-[#F0ECE1] text-[#52525B]"
+                      ? "border-[#059669] bg-[#ECFDF5] text-[#065F46]"
+                      : "border-[#0F0F12] bg-[#F0ECE1] text-[#52525B]"
                   }`}
                 >
+                  {c.status === "TESTED" && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#059669]" aria-hidden="true" />
+                  )}
                   {c.status}
                 </span>
               </div>
@@ -133,19 +134,22 @@ export function SuiteTable({
             {filtered.map((tc) => (
               <tr key={tc.id} className="transition hover:bg-[#F6F4EC]">
                 <td className="px-4 py-3 font-mono text-[11px] font-bold">{tc.id}</td>
-                <td className="px-4 py-3 font-mono text-[11px] font-extrabold text-[#7C3AED]">
+                <td className="px-4 py-3 font-mono text-[11px] font-extrabold text-[#0F0F12]">
                   {tc.language}
                 </td>
                 <td className="px-4 py-3 font-medium text-[#52525B]">{tc.bucket}</td>
                 <td className="px-4 py-3 font-mono text-[11px] font-bold">{tc.pace}x</td>
                 <td className="px-4 py-3">
                   <span
-                    className={`rounded-full border border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-extrabold ${
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-extrabold ${
                       tc.tested_in_history
-                        ? "bg-[#00D084] text-[#0F0F12]"
-                        : "bg-[#F0ECE1] text-[#52525B]"
+                        ? "border-[#059669] bg-[#ECFDF5] text-[#065F46]"
+                        : "border-[#0F0F12] bg-[#F0ECE1] text-[#52525B]"
                     }`}
                   >
+                    {tc.tested_in_history && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#059669]" aria-hidden="true" />
+                    )}
                     {tc.tested_in_history ? "TESTED" : "NOT TESTED"}
                   </span>
                 </td>

@@ -315,7 +315,7 @@ function SidebarContent({
             onClick={onToggleCollapse}
             aria-label="Expand sidebar"
             title="Expand sidebar"
-            className="flex w-full items-center justify-center rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] py-2 text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#CCFF00]"
+            className="flex w-full items-center justify-center rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] py-2 text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#F0ECE1]"
           >
             <svg
               viewBox="0 0 24 24"
@@ -333,8 +333,8 @@ function SidebarContent({
             <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
               <span>{accessMode === "reviewer" ? "Reviewer" : "Public Demo"}</span>
               <span
-                className={`h-2.5 w-2.5 rounded-full border-2 border-[#0F0F12] ${
-                  accessMode === "reviewer" ? "bg-[#7C3AED]" : "bg-[#FFB800]"
+                className={`h-2 w-2 rounded-full border border-[#0F0F12] ${
+                  accessMode === "reviewer" ? "bg-[#CCFF00]" : "bg-[#71717A]"
                 }`}
               />
             </div>

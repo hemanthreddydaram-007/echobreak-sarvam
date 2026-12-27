@@ -79,10 +79,14 @@ export function DocToVoice({
           </div>
           {result && (
             <span
-              className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] ${
-                result.cached ? "bg-[#00D084] text-[#0F0F12]" : "bg-[#F0ECE1] text-[#0F0F12]"
+              className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] ${
+                result.cached ? "bg-[#FFFFFF] text-[#0F0F12]" : "bg-[#F0ECE1] text-[#0F0F12]"
               }`}
             >
+              <span
+                className={`h-2 w-2 rounded-full ${result.cached ? "bg-[#059669]" : "bg-[#71717A]"}`}
+                aria-hidden="true"
+              />
               {result.cached ? "CACHE HIT · 0 CREDITS" : "LIVE API"}
             </span>
           )}
@@ -95,7 +99,7 @@ export function DocToVoice({
               type="file"
               accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
               onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
-              className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] px-3 py-2 text-xs font-semibold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] file:mr-3 file:rounded-lg file:border-2 file:border-[#0F0F12] file:bg-[#CCFF00] file:px-3 file:py-1 file:text-xs file:font-extrabold file:text-[#0F0F12] hover:file:bg-[#b8e600]"
+              className="rounded-xl border-2 border-[#0F0F12] bg-[#F0ECE1] px-3 py-2 text-xs font-semibold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] file:mr-3 file:rounded-lg file:border-2 file:border-[#0F0F12] file:bg-[#FFFFFF] file:px-3 file:py-1 file:text-xs file:font-extrabold file:text-[#0F0F12] hover:file:bg-[#F0ECE1]"
             />
           </label>
 
@@ -151,7 +155,8 @@ export function DocToVoice({
         <div className="space-y-4 rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#0F0F12]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="rounded-full border-2 border-[#0F0F12] bg-[#00D084] px-2.5 py-0.5 font-mono text-[11px] font-extrabold uppercase">
+              <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#0F0F12] bg-[#ECFDF5] px-2.5 py-0.5 font-mono text-[11px] font-extrabold uppercase text-[#065F46]">
+                <span className="h-2 w-2 rounded-full bg-[#059669]" aria-hidden="true" />
                 {result.status}
               </span>
               <span className="font-mono text-[11px] font-bold text-[#0F0F12]">
@@ -166,7 +171,7 @@ export function DocToVoice({
               type="button"
               disabled={!result.preview_text.trim()}
               onClick={() => onLoadIntoLoop(result.preview_text, result.language)}
-              className="rounded-xl border-2 border-[#0F0F12] bg-[#7C3AED] px-4 py-2 text-xs font-extrabold text-white shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
+              className="rounded-xl border-2 border-[#0F0F12] bg-[#0F0F12] px-4 py-2 text-xs font-extrabold text-[#CCFF00] shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] hover:bg-[#1F1F24] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
             >
               Load Extracted Text into Telephone Loop →
             </button>

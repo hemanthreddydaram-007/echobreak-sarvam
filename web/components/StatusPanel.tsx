@@ -62,24 +62,34 @@ export function StatusPanel({
                 v{status.version}
               </div>
             </div>
-            <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#00D084]/25 p-4 shadow-[4px_4px_0px_#0F0F12]">
+            <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
               <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
                 Sarvam API Key
               </div>
-              <div className="mt-1 text-lg font-extrabold text-[#0F0F12]">
-                {status.api_key_configured ? "Configured" : "BLOCKED (missing)"}
+              <div className="mt-1 flex items-center gap-2 text-lg font-extrabold text-[#0F0F12]">
+                <span
+                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                    status.api_key_configured ? "bg-[#059669]" : "bg-[#D4143D]"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{status.api_key_configured ? "Configured" : "BLOCKED (missing)"}</span>
               </div>
             </div>
-            <div
-              className={`rounded-2xl border-2 border-[#0F0F12] p-4 shadow-[4px_4px_0px_#0F0F12] ${
-                status.preview_tts_configured ? "bg-[#CCFF00]/60" : "bg-[#FFB800]/35"
-              }`}
-            >
+            <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
               <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
                 Beta / Preview TTS
               </div>
-              <div className="mt-1 font-mono text-lg font-extrabold text-[#0F0F12]">
-                {status.preview_tts_status}
+              <div className="mt-1.5">
+                <span
+                  className={`inline-flex rounded-full border border-[#0F0F12] px-2.5 py-0.5 font-mono text-xs font-extrabold uppercase ${
+                    status.preview_tts_configured
+                      ? "bg-[#ECFDF5] text-[#065F46]"
+                      : "bg-[#FEF3C7] text-[#92400E]"
+                  }`}
+                >
+                  {status.preview_tts_status}
+                </span>
               </div>
             </div>
             <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
@@ -92,7 +102,7 @@ export function StatusPanel({
             </div>
           </div>
 
-          <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFB800]/30 px-4 py-3 text-xs font-bold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12]">
+          <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FEF3C7] px-4 py-3 text-xs font-bold text-[#92400E] shadow-[3px_3px_0px_#0F0F12]">
             <span className="font-mono uppercase">Preview Model Status:</span>{" "}
             {status.preview_tts_note}
           </div>
@@ -112,18 +122,21 @@ export function StatusPanel({
                 {status.products.map((p) => (
                   <tr key={p.name}>
                     <td className="px-4 py-3 font-bold">{p.name}</td>
-                    <td className="px-4 py-3 font-mono text-[11px] font-extrabold text-[#7C3AED]">
+                    <td className="px-4 py-3 font-mono text-[11px] font-extrabold text-[#0F0F12]">
                       {p.models.join(", ")}
                     </td>
                     <td className="px-4 py-3 font-medium text-[#52525B]">{p.tier}</td>
                     <td className="px-4 py-3">
                       <span
-                        className={`rounded-full border border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase ${
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase ${
                           p.status.startsWith("ready")
-                            ? "bg-[#00D084] text-[#0F0F12]"
-                            : "bg-[#FFB800] text-[#0F0F12]"
+                            ? "border-[#059669] bg-[#ECFDF5] text-[#065F46]"
+                            : "border-[#0F0F12] bg-[#FEF3C7] text-[#92400E]"
                         }`}
                       >
+                        {p.status.startsWith("ready") && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#059669]" aria-hidden="true" />
+                        )}
                         {p.status}
                       </span>
                     </td>
@@ -148,7 +161,7 @@ export function StatusPanel({
               </div>
               <div className="font-medium">
                 Admin auth:{" "}
-                <strong className={status.access_control.admin_auth_configured ? "text-[#047857]" : "text-[#B45309]"}>
+                <strong className={status.access_control.admin_auth_configured ? "text-[#065F46]" : "text-[#92400E]"}>
                   {status.access_control.admin_auth_configured ? "Configured" : "Not configured"}
                 </strong>{" "}
                 &middot; Demo mode:{" "}
@@ -177,7 +190,7 @@ export function StatusPanel({
                     type="button"
                     disabled={loading}
                     onClick={() => void onPruneCache()}
-                    className="rounded-lg border-2 border-[#0F0F12] bg-[#F0ECE1] px-2.5 py-0.5 text-[11px] font-bold hover:bg-[#CCFF00] disabled:opacity-50"
+                    className="rounded-lg border-2 border-[#0F0F12] bg-[#F0ECE1] px-2.5 py-0.5 text-[11px] font-bold hover:bg-[#FFFFFF] disabled:opacity-50"
                   >
                     {loading ? "Working..." : "Prune Expired Cache"}
                   </button>

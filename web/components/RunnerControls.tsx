@@ -62,7 +62,7 @@ interface RunnerControlsProps {
 }
 
 const inputCls =
-  "w-full rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-1.5 text-xs font-semibold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]";
+  "w-full rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-1.5 text-xs font-semibold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F0F12]";
 
 function shortModelLabel(m: ModelOption): string {
   if (m.id === "bulbul:v4-flash") return "Bulbul v4 Flash";
@@ -77,14 +77,12 @@ function TactileSwitch({
   ariaLabel,
   checked,
   onChange,
-  onColor,
 }: {
   label: string;
   title?: string;
   ariaLabel?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
-  onColor: string;
 }) {
   return (
     <button
@@ -94,12 +92,16 @@ function TactileSwitch({
       aria-label={ariaLabel}
       title={title}
       onClick={() => onChange(!checked)}
-      className={`flex w-full items-center justify-between gap-1.5 rounded-full border-2 border-[#0F0F12] px-2.5 py-1 text-left text-[10px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none ${
-        checked ? onColor : "bg-[#FFFFFF] text-[#52525B]"
-      }`}
+      className="flex w-full items-center justify-between gap-1.5 rounded-full border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-1 text-left text-[10px] font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] hover:bg-[#F0ECE1] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
     >
       <span className="truncate">{label}</span>
-      <span className="shrink-0 rounded-full border border-[#0F0F12] bg-[#FFFFFF] px-1.5 py-0.5 font-mono text-[9px] font-extrabold leading-none text-[#0F0F12]">
+      <span
+        className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9px] font-extrabold leading-none ${
+          checked
+            ? "bg-[#0F0F12] text-[#CCFF00]"
+            : "bg-[#F0ECE1] text-[#71717A]"
+        }`}
+      >
         {checked ? "ON" : "OFF"}
       </span>
     </button>
@@ -324,7 +326,7 @@ export function RunnerControls({
                     className={`rounded-full border border-[#0F0F12] px-1.5 py-0.5 font-mono text-[9px] font-extrabold transition ${
                       active
                         ? "bg-[#0F0F12] text-[#CCFF00]"
-                        : "bg-[#FFFFFF] text-[#0F0F12] hover:bg-[#CCFF00]/40"
+                        : "bg-[#FFFFFF] text-[#0F0F12] hover:bg-[#F0ECE1]"
                     }`}
                   >
                     {p === 1.0 ? "1.0x" : `${p}x`}
@@ -351,7 +353,6 @@ export function RunnerControls({
               label="Preproc"
               checked={enablePreprocessing}
               onChange={onEnablePreprocessingChange}
-              onColor="bg-[#CCFF00] text-[#0F0F12]"
             />
           </div>
           <div className={isStacked ? "" : "min-w-[165px]"}>
@@ -361,7 +362,6 @@ export function RunnerControls({
               ariaLabel="Use disk cache (0 credits on cache hit)"
               checked={useCache}
               onChange={onUseCacheChange}
-              onColor="bg-[#00D084] text-[#0F0F12]"
             />
           </div>
         </div>
@@ -386,7 +386,7 @@ export function RunnerControls({
           value={text}
           onChange={(e) => onTextChange(e.target.value)}
           placeholder="Enter text to stress-test (or open Mayura Prompt Translator below)..."
-          className="w-full resize-y rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium leading-relaxed text-[#0F0F12] placeholder-[#71717A] shadow-[2px_2px_0px_#0F0F12] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+          className="w-full resize-y rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium leading-relaxed text-[#0F0F12] placeholder-[#71717A] shadow-[2px_2px_0px_#0F0F12] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F0F12]"
         />
         {text.length > 500 && (
           <p role="alert" className="mt-1 text-[10px] font-bold text-[#D4143D]">
@@ -436,7 +436,7 @@ export function RunnerControls({
               type="button"
               onClick={onTranslatePrompt}
               disabled={translating || loading || verifyingBug || comparing || !text.trim()}
-              className="w-full rounded-lg border-2 border-[#0F0F12] bg-[#7C3AED] px-3 py-1.5 text-[11px] font-bold text-white shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
+              className="w-full rounded-lg border-2 border-[#0F0F12] bg-[#0F0F12] px-3 py-1.5 text-[11px] font-bold text-white shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] hover:bg-[#27272A] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
             >
               {translating ? "Translating..." : `Translate to ${language} →`}
             </button>
@@ -479,7 +479,7 @@ export function RunnerControls({
               type="button"
               onClick={onVerifyBug}
               disabled={verifyingBug || loading || translating || !text.trim() || text.length > 500}
-              className="w-full rounded-xl border-2 border-[#0F0F12] bg-[#7C3AED] px-4 py-1.5 text-xs font-extrabold text-white shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
+              className="w-full rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-4 py-1.5 text-xs font-extrabold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] hover:bg-[#F0ECE1] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
             >
               {verifyingBug ? "Verifying 3×..." : "Verify Flakiness (3×)"}
             </button>

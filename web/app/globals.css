@@ -8,10 +8,12 @@
   --eb-ink: #0f0f12;
   --eb-muted: #52525b;
   --eb-lime: #ccff00;
-  --eb-violet: #7c3aed;
-  --eb-mint: #00d084;
-  --eb-amber: #ffb800;
-  --eb-coral: #ff3b5c;
+  --eb-emerald: #059669;
+  --eb-amber-bg: #fef3c7;
+  --eb-amber-ink: #92400e;
+  --eb-crimson: #d4143d;
+  --eb-crimson-bg: #fff1f2;
+  --eb-crimson-ink: #9f1239;
   --font-indic-fallback: "Noto Sans Telugu", "Noto Sans Devanagari",
     "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Gujarati",
     "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gurmukhi",
@@ -125,14 +127,6 @@ input[type="range"].eb-slider::-moz-range-thumb {
   cursor: grab;
 }
 
-input[type="range"].eb-slider-violet::-webkit-slider-thumb {
-  background: #7c3aed;
-}
-
-input[type="range"].eb-slider-violet::-moz-range-thumb {
-  background: #7c3aed;
-}
-
 @keyframes ebBounceRing {
   0%,
   100% {
@@ -141,7 +135,7 @@ input[type="range"].eb-slider-violet::-moz-range-thumb {
   }
   50% {
     transform: translate(-2px, -2px);
-    box-shadow: 7px 7px 0px #7c3aed;
+    box-shadow: 7px 7px 0px #ccff00;
   }
 }
 

@@ -113,10 +113,14 @@ export function BugVerifier({
         <div className="flex items-center gap-2">
           {result && (
             <span
-              className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] ${
-                result.cached ? "bg-[#00D084] text-[#0F0F12]" : "bg-[#F0ECE1] text-[#0F0F12]"
+              className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] ${
+                result.cached ? "bg-[#FFFFFF] text-[#0F0F12]" : "bg-[#F0ECE1] text-[#0F0F12]"
               }`}
             >
+              <span
+                className={`h-2 w-2 rounded-full ${result.cached ? "bg-[#059669]" : "bg-[#71717A]"}`}
+                aria-hidden="true"
+              />
               {result.cached ? "CACHE HIT · 0 CREDITS" : "LIVE API"}
             </span>
           )}
@@ -149,7 +153,7 @@ export function BugVerifier({
       ) : (
         <>
           {result.warnings && result.warnings.length > 0 && (
-            <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FFB800]/25 px-4 py-2.5 text-xs font-semibold text-[#0F0F12]">
+            <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FEF3C7] px-4 py-2.5 text-xs font-semibold text-[#92400E]">
               {result.warnings.map((w, i) => (
                 <div key={i}>&bull; {w}</div>
               ))}
@@ -162,7 +166,7 @@ export function BugVerifier({
                 className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-xs font-extrabold uppercase shadow-[2px_2px_0px_#0F0F12] ${
                   result.voice_suspect
                     ? "bg-[#D4143D] text-white"
-                    : "bg-[#00D084] text-[#0F0F12]"
+                    : "bg-[#059669] text-white"
                 }`}
               >
                 {result.voice_suspect
@@ -178,14 +182,14 @@ export function BugVerifier({
               <button
                 type="button"
                 onClick={handleCopy}
-                className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#CCFF00] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+                className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#F0ECE1] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
               >
                 {copied ? "Copied!" : "Copy Markdown"}
               </button>
               <button
                 type="button"
                 onClick={handleDownload}
-                className="rounded-xl border-2 border-[#0F0F12] bg-[#7C3AED] px-3 py-1.5 text-xs font-bold text-white shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+                className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#F0ECE1] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
               >
                 Download .md
               </button>
@@ -197,7 +201,7 @@ export function BugVerifier({
               Recurring Failures
             </h3>
             {result.bugs.length === 0 ? (
-              <p className="text-xs font-bold text-[#047857]">
+              <p className="text-xs font-bold text-[#065F46]">
                 All 3 runs matched the normalized input text with zero diffs.
               </p>
             ) : (
@@ -215,7 +219,7 @@ export function BugVerifier({
                   <tbody className="divide-y-2 divide-[#F0ECE1] font-medium text-[#0F0F12]">
                     {result.bugs.map((bug, idx) => (
                       <tr key={`${bug.type}-${bug.expected}-${bug.heard}-${idx}`}>
-                        <td className="py-2.5 pr-3 font-mono font-extrabold text-[#7C3AED]">
+                        <td className="py-2.5 pr-3 font-mono font-extrabold text-[#0F0F12]">
                           {bug.consistency}
                         </td>
                         <td className="py-2.5 pr-3 font-mono text-[11px] font-bold">
@@ -224,7 +228,7 @@ export function BugVerifier({
                         <td className="py-2.5 pr-3">
                           <span className="font-mono">{bug.expected || "\u2205"}</span>{" "}
                           &rarr;{" "}
-                          <span className="rounded bg-[#FFB800]/30 px-1 font-mono font-bold">
+                          <span className="rounded bg-[#FEF3C7] px-1 font-mono font-bold text-[#92400E]">
                             {bug.heard || "\u2205"}
                           </span>
                         </td>
@@ -233,9 +237,9 @@ export function BugVerifier({
                         </td>
                         <td className="py-2.5">
                           <span
-                            className={`rounded-full border-2 border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase ${
+                            className={`rounded-full border-[1.5px] border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase ${
                               bug.is_harmless_candidate
-                                ? "bg-[#FFB800]/40 text-[#0F0F12]"
+                                ? "bg-[#FEF3C7] text-[#92400E]"
                                 : bug.voice_suspect
                                   ? "bg-[#D4143D] text-white"
                                   : "bg-[#F0ECE1] text-[#0F0F12]"
@@ -263,11 +267,11 @@ export function BugVerifier({
                 className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]"
               >
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="rounded-lg border-2 border-[#0F0F12] bg-[#CCFF00] px-2 py-0.5 font-mono text-xs font-extrabold">
+                  <span className="rounded-lg border-2 border-[#0F0F12] bg-[#0F0F12] px-2 py-0.5 font-mono text-xs font-extrabold text-[#CCFF00]">
                     Run {run.run}
                   </span>
                   <div className="flex flex-wrap gap-1 font-mono text-[10px] font-bold">
-                    <span className="rounded-full border border-[#0F0F12] bg-[#7C3AED] px-2 py-0.5 text-white">
+                    <span className="rounded-full border border-[#0F0F12] bg-[#0F0F12] px-2 py-0.5 text-white">
                       WER {run.wer.toFixed(3)}
                     </span>
                     <span className="rounded-full border border-[#0F0F12] bg-[#F0ECE1] px-2 py-0.5">
@@ -298,9 +302,9 @@ export function BugVerifier({
                         key={`${run.run}-${idx}`}
                         type="button"
                         onClick={() => seekAndPlay(run.run, err.at_seconds)}
-                        className={`rounded-full border-2 border-[#0F0F12] px-2.5 py-0.5 text-[10px] font-bold shadow-[2px_2px_0px_#0F0F12] transition active:translate-x-[1px] active:translate-y-[1px] active:shadow-none ${
+                        className={`rounded-full border-[1.5px] border-[#0F0F12] px-2.5 py-0.5 text-[10px] font-bold shadow-[2px_2px_0px_#0F0F12] transition active:translate-x-[1px] active:translate-y-[1px] active:shadow-none ${
                           err.is_harmless_candidate
-                            ? "bg-[#FFB800]/35 text-[#0F0F12]"
+                            ? "bg-[#FEF3C7] text-[#92400E]"
                             : "bg-[#D4143D] text-white"
                         }`}
                       >

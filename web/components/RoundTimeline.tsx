@@ -23,12 +23,12 @@ function chipTag(err: { category?: string; type?: string; is_harmless_candidate?
 
 function chipStyle(err: { severity?: string; is_harmless_candidate?: boolean }) {
   if (err.is_harmless_candidate) {
-    return "bg-[#FFB800]/30 text-[#0F0F12] hover:bg-[#FFB800]";
+    return "border-[1.5px] bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]";
   }
   if (err.severity === "critical" || err.severity === "high") {
-    return "bg-[#D4143D] text-white hover:bg-[#B81034]";
+    return "border-2 bg-[#D4143D] text-white hover:bg-[#B81034]";
   }
-  return "bg-[#FFB800]/30 text-[#0F0F12] hover:bg-[#FFB800]";
+  return "border-[1.5px] bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]";
 }
 
 export function RoundTimeline({
@@ -54,7 +54,7 @@ export function RoundTimeline({
                 key={fmt}
                 type="button"
                 onClick={() => onExport(lastTestId, fmt)}
-                className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#CCFF00] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+                className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 font-mono text-[10px] font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#F0ECE1] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
               >
                 {fmt === "markdown" ? "MD" : fmt.toUpperCase()}
               </button>
@@ -71,7 +71,7 @@ export function RoundTimeline({
           >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border-2 border-[#0F0F12] bg-[#CCFF00] font-mono text-xs font-extrabold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12]">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl border-2 border-[#0F0F12] bg-[#0F0F12] font-mono text-xs font-extrabold text-[#CCFF00] shadow-[2px_2px_0px_#0F0F12]">
                   R{r.round}
                 </span>
                 <span className="text-xs font-bold text-[#0F0F12]">
@@ -83,7 +83,7 @@ export function RoundTimeline({
               </div>
 
               <div className="flex flex-wrap gap-1.5 font-mono text-[11px] font-bold">
-                <span className="rounded-full border-2 border-[#0F0F12] bg-[#7C3AED] px-2.5 py-0.5 text-white">
+                <span className="rounded-full border-2 border-[#0F0F12] bg-[#0F0F12] px-2.5 py-0.5 text-white">
                   WER {r.wer.toFixed(3)}
                 </span>
                 <span className="rounded-full border-2 border-[#0F0F12] bg-[#F0ECE1] px-2.5 py-0.5 text-[#0F0F12]">
@@ -120,7 +120,7 @@ export function RoundTimeline({
                     key={`${r.round}-${idx}`}
                     type="button"
                     onClick={() => onSeekAndPlay(`run-${r.round}`, err.at_seconds)}
-                    className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 text-[11px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none ${chipStyle(
+                    className={`rounded-full border-[#0F0F12] px-3 py-1 text-[11px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none ${chipStyle(
                       err
                     )}`}
                     title={err.explanation || "Click to jump audio to this timestamp"}

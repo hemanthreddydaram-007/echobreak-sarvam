@@ -6,21 +6,18 @@ import type { SystemStatusResponse } from "@/lib/api";
 export const FEATURED_PRESETS = [
   {
     caseId: "te_codemix_roman",
-    label: "⚡ Telugu 7:15 AM Drop",
-    bg: "bg-[#FF3B5C]/12",
-    activeBg: "bg-[#D4143D] text-white",
+    label: "Telugu 7:15 AM Drop",
+    dot: "bg-[#D4143D]",
   },
   {
     caseId: "od_codemix_native",
-    label: "₹ Odia False WER",
-    bg: "bg-[#FFB800]/20",
-    activeBg: "bg-[#FFB800] text-[#0F0F12]",
+    label: "Odia False WER",
+    dot: "bg-[#D97706]",
   },
   {
     caseId: "hi_codemix_native",
     label: "अ Hindi Code-Mix",
-    bg: "bg-[#00D084]/18",
-    activeBg: "bg-[#00D084] text-[#0F0F12]",
+    dot: "bg-[#059669]",
   },
 ];
 
@@ -97,12 +94,12 @@ export function TopStatusBar({
 
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wide text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12]">
             <span
-              className={`h-2 w-2 rounded-full border-2 border-[#0F0F12] ${
+              className={`h-2 w-2 rounded-full ${
                 statusError
                   ? "bg-[#D4143D]"
                   : backendHealthy
-                    ? "bg-[#00D084]"
-                    : "bg-[#FFB800]"
+                    ? "bg-[#059669]"
+                    : "bg-[#D97706]"
               }`}
               aria-hidden="true"
             />
@@ -111,10 +108,14 @@ export function TopStatusBar({
 
           {cachedHit !== null && (
             <span
-              className={`hidden shrink-0 items-center rounded-full border-2 border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] sm:inline-flex ${
-                cachedHit ? "bg-[#00D084] text-[#0F0F12]" : "bg-[#F0ECE1] text-[#0F0F12]"
+              className={`hidden shrink-0 items-center gap-1.5 rounded-full border-2 border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-bold uppercase shadow-[2px_2px_0px_#0F0F12] sm:inline-flex ${
+                cachedHit ? "bg-[#FFFFFF] text-[#0F0F12]" : "bg-[#F0ECE1] text-[#0F0F12]"
               }`}
             >
+              <span
+                className={`h-2 w-2 rounded-full ${cachedHit ? "bg-[#059669]" : "bg-[#71717A]"}`}
+                aria-hidden="true"
+              />
               {cachedHit ? "CACHE HIT · 0 CREDITS" : "LIVE API"}
             </span>
           )}
@@ -131,11 +132,14 @@ export function TopStatusBar({
                     key={p.caseId}
                     type="button"
                     onClick={() => onSelectFeaturedPreset(p.caseId)}
-                    className={`rounded-full border-2 border-[#0F0F12] px-2.5 py-0.5 text-[10px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${
-                      selected ? p.activeBg : `${p.bg} text-[#0F0F12]`
+                    className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#0F0F12] px-2.5 py-0.5 text-[10px] font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${
+                      selected
+                        ? "bg-[#F0ECE1] ring-2 ring-[#0F0F12] ring-offset-1 ring-offset-[#F6F4EC]"
+                        : "bg-[#FFFFFF] hover:bg-[#F0ECE1]"
                     }`}
                   >
-                    {p.label}
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${p.dot}`} aria-hidden="true" />
+                    <span>{p.label}</span>
                   </button>
                 );
               })}
@@ -148,13 +152,13 @@ export function TopStatusBar({
             aria-expanded={authOpen}
             className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#0F0F12] px-2.5 py-0.5 text-[10px] font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${
               accessMode === "reviewer"
-                ? "bg-[#7C3AED] text-white"
-                : "bg-[#FFFFFF] text-[#0F0F12]"
+                ? "bg-[#0F0F12] text-white"
+                : "bg-[#FFFFFF] text-[#0F0F12] hover:bg-[#F0ECE1]"
             }`}
           >
             <span
-              className={`h-2 w-2 rounded-full border border-[#0F0F12] ${
-                accessMode === "reviewer" ? "bg-[#CCFF00]" : "bg-[#FFB800]"
+              className={`h-2 w-2 rounded-full ${
+                accessMode === "reviewer" ? "bg-[#CCFF00]" : "bg-[#71717A]"
               }`}
             />
             {accessMode === "reviewer" ? "Reviewer" : "Public Demo"}
@@ -166,7 +170,7 @@ export function TopStatusBar({
       {(authOpen || authStatusMsg) && (
         <div
           className={`border-t-2 border-[#0F0F12] px-4 py-2.5 text-xs sm:px-5 ${
-            accessMode === "demo" ? "bg-[#FFB800]/25" : "bg-[#7C3AED]/12"
+            accessMode === "demo" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[#F0ECE1] text-[#0F0F12]"
           }`}
         >
           <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2">
@@ -185,7 +189,7 @@ export function TopStatusBar({
                 <div
                   role={authIsError ? "alert" : "status"}
                   className={`mt-0.5 text-[11px] font-bold ${
-                    authIsError ? "text-[#C81E3E]" : "text-[#047857]"
+                    authIsError ? "text-[#9F1239]" : "text-[#065F46]"
                   }`}
                 >
                   {authStatusMsg}
@@ -214,7 +218,7 @@ export function TopStatusBar({
                   <button
                     type="submit"
                     disabled={unlocking}
-                    className="rounded-lg border-2 border-[#0F0F12] bg-[#7C3AED] px-3 py-1 text-xs font-bold text-white shadow-[2px_2px_0px_#0F0F12] transition active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:opacity-50"
+                    className="rounded-lg border-2 border-[#0F0F12] bg-[#0F0F12] px-3 py-1 text-xs font-bold text-white shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#27272A] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:opacity-50"
                   >
                     {unlocking ? "Checking..." : "Unlock"}
                   </button>

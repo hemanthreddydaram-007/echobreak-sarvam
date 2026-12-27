@@ -15,7 +15,7 @@ export function PrismGateCard({ prism, loading, error }: PrismGateCardProps) {
   const headerBg = prism?.critical_risk
     ? "bg-[#D4143D] text-white"
     : prism
-      ? "bg-[#00D084] text-[#0F0F12]"
+      ? "bg-[#059669] text-white"
       : "bg-[#F0ECE1] text-[#0F0F12]";
 
   return (
@@ -47,16 +47,14 @@ export function PrismGateCard({ prism, loading, error }: PrismGateCardProps) {
             Scoring calibrated risk via sarvam-prism...
           </p>
         ) : error ? (
-          <p className="rounded-xl border-2 border-[#0F0F12] bg-[#FFB800]/25 px-3 py-2 text-xs font-bold text-[#0F0F12]">
+          <p className="rounded-xl border-2 border-[#0F0F12] bg-[#FEF3C7] px-3 py-2 text-xs font-bold text-[#92400E]">
             {error}
           </p>
         ) : prism ? (
           <div className="space-y-3 text-xs">
             {prism.critical_risk && prism.risk_reason && (
-              <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FF3B5C]/12 px-3 py-2 text-xs font-bold text-[#0F0F12]">
-                <span className="uppercase tracking-wider text-[#C81E3E]">
-                  Gate trigger:{" "}
-                </span>
+              <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FFF1F2] px-3 py-2 text-xs font-bold text-[#9F1239]">
+                <span className="uppercase tracking-wider">Gate trigger: </span>
                 <code className="font-mono">{prism.risk_reason}</code>
               </div>
             )}
@@ -73,8 +71,8 @@ export function PrismGateCard({ prism, loading, error }: PrismGateCardProps) {
                   <div
                     className={`h-full border-r-2 border-[#0F0F12] transition-all ${
                       prism.critical_fact_loss >= 0.5
-                        ? "bg-[#FF3B5C]"
-                        : "bg-[#00D084]"
+                        ? "bg-[#D4143D]"
+                        : "bg-[#0F0F12]"
                     }`}
                     style={{ width: `${Math.max(4, factPct)}%` }}
                   />
@@ -92,8 +90,8 @@ export function PrismGateCard({ prism, loading, error }: PrismGateCardProps) {
                   <div
                     className={`h-full border-r-2 border-[#0F0F12] transition-all ${
                       prism.pronoun_or_role_flip >= 0.5
-                        ? "bg-[#FFB800]"
-                        : "bg-[#00D084]"
+                        ? "bg-[#D4143D]"
+                        : "bg-[#71717A]"
                     }`}
                     style={{ width: `${Math.max(4, rolePct)}%` }}
                   />
@@ -114,7 +112,7 @@ export function PrismGateCard({ prism, loading, error }: PrismGateCardProps) {
 
               <div className="flex items-center gap-2">
                 <span className="font-bold text-[#52525B]">Category</span>
-                <span className="rounded-md border-2 border-[#0F0F12] bg-[#7C3AED] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+                <span className="rounded-md border-2 border-[#0F0F12] bg-[#0F0F12] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
                   {prism.failure_category.choice.replaceAll("_", " ")} (
                   {Math.round(prism.failure_category.confidence * 100)}%)
                 </span>

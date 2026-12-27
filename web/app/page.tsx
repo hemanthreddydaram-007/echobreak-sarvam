@@ -57,9 +57,9 @@ const QUICK_START_CARDS = [
   {
     caseId: "te_codemix_roman",
     badge: "TIME-MARKER DROP",
-    accentBar: "bg-[#D4143D] text-white",
+    dot: "bg-[#D4143D]",
     cardBg: "bg-[#FFFFFF]",
-    title: "⚡ Telugu 7:15 AM Drop",
+    title: "Telugu 7:15 AM Drop",
     locale: "te-IN",
     detail:
       "Romanised code-mix where AM silently vanishes and Mayura flips meaning to 7:15 PM.",
@@ -67,9 +67,9 @@ const QUICK_START_CARDS = [
   {
     caseId: "od_codemix_native",
     badge: "FALSE WER DEMO",
-    accentBar: "bg-[#FFB800] text-[#0F0F12]",
+    dot: "bg-[#D97706]",
     cardBg: "bg-[#FFFFFF]",
-    title: "₹ Odia False WER",
+    title: "Odia False WER",
     locale: "od-IN",
     detail:
       "Native Odia script where Rs 400 → ₹400 inflates raw WER with zero factual error.",
@@ -77,7 +77,7 @@ const QUICK_START_CARDS = [
   {
     caseId: "hi_codemix_native",
     badge: "CODE-MIX BASELINE",
-    accentBar: "bg-[#00D084] text-[#0F0F12]",
+    dot: "bg-[#059669]",
     cardBg: "bg-[#FFFFFF]",
     title: "अ Hindi Code-Mix",
     locale: "hi-IN",
@@ -103,10 +103,10 @@ function formatError(err: unknown, fallback: string): string {
 }
 
 const PIPELINE_STEPS = [
-  { label: "Bulbul TTS", tone: "bg-[#CCFF00]" },
-  { label: "Saaras / Dictate", tone: "bg-[#FFFFFF]" },
-  { label: "Mayura EN", tone: "bg-[#FFB800]/60" },
-  { label: "Prism + 105B", tone: "bg-[#7C3AED] text-white" },
+  "Bulbul TTS",
+  "Saaras / Dictate",
+  "Mayura EN",
+  "Prism + 105B",
 ];
 
 export default function HomePage() {
@@ -790,7 +790,7 @@ export default function HomePage() {
 
         <main className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 sm:px-5">
           {wakingBackend && !error && (
-            <div className="mb-4 rounded-xl border-2 border-[#0F0F12] bg-[#FFB800]/30 px-4 py-2.5 text-xs font-bold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12]">
+            <div className="mb-4 rounded-xl border-2 border-[#0F0F12] bg-[#FEF3C7] px-4 py-2.5 text-xs font-bold text-[#92400E] shadow-[3px_3px_0px_#0F0F12]">
               Connecting to backend (Render free tier may take ~20–30s on first cold load)...
             </div>
           )}
@@ -807,7 +807,7 @@ export default function HomePage() {
                     type="button"
                     disabled={retryingBackend}
                     onClick={() => void handleRetryBackend()}
-                    className="rounded-lg border-2 border-[#0F0F12] bg-[#CCFF00] px-2.5 py-1 font-mono text-[10px] font-extrabold uppercase text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#b8e600] disabled:cursor-wait disabled:opacity-70"
+                    className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-1 font-mono text-[10px] font-extrabold uppercase text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#F0ECE1] disabled:cursor-wait disabled:opacity-70"
                   >
                     {retryingBackend ? "Retrying..." : "Retry"}
                   </button>
@@ -840,15 +840,16 @@ export default function HomePage() {
                     {accessMode === "reviewer" ? "/api/history" : "/api/demo/history"}
                   </div>
                 </div>
-                <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#CCFF00] p-4 shadow-[4px_4px_0px_#0F0F12]">
-                  <div className="font-mono text-[10px] font-bold uppercase text-[#0F0F12]">
+                <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                  <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
                     Locale Coverage
                   </div>
                   <div className="mt-1 font-mono text-3xl font-extrabold text-[#0F0F12]">
                     {testedLocalesCount} / {coverage.length || 11}
                   </div>
-                  <div className="mt-1 text-[11px] font-bold text-[#0F0F12]/80">
-                    Locales with recorded runs
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-[#52525B]">
+                    <span className="h-2 w-2 rounded-full bg-[#059669]" aria-hidden="true" />
+                    <span>Locales with recorded runs</span>
                   </div>
                 </div>
                 <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
@@ -862,14 +863,22 @@ export default function HomePage() {
                     Separated from auto scores
                   </div>
                 </div>
-                <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFB800]/45 p-4 shadow-[4px_4px_0px_#0F0F12]">
-                  <div className="font-mono text-[10px] font-bold uppercase text-[#0F0F12]">
+                <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                  <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
                     Beta Preview Model
                   </div>
-                  <div className="mt-1 font-mono text-2xl font-extrabold text-[#0F0F12]">
-                    {statusData?.preview_tts_configured ? "CONFIGURED" : "BLOCKED"}
+                  <div className="mt-1.5">
+                    <span
+                      className={`inline-flex rounded-full border border-[#0F0F12] px-2.5 py-0.5 font-mono text-xs font-extrabold uppercase ${
+                        statusData?.preview_tts_configured
+                          ? "bg-[#ECFDF5] text-[#065F46]"
+                          : "bg-[#FEF3C7] text-[#92400E]"
+                      }`}
+                    >
+                      {statusData?.preview_tts_configured ? "CONFIGURED" : "BLOCKED"}
+                    </span>
                   </div>
-                  <div className="mt-1 text-[11px] font-semibold text-[#0F0F12]/80">
+                  <div className="mt-1.5 text-[11px] font-semibold text-[#52525B]">
                     {statusData?.preview_tts_configured
                       ? "PREVIEW_TTS_MODEL set"
                       : "Awaiting Early Preview ID"}
@@ -887,7 +896,8 @@ export default function HomePage() {
                   </li>
                   <li>
                     <strong>Bulbul v4 Flash</strong> and <strong>Bulbul v3</strong> are labeled{" "}
-                    <span className="rounded border border-[#0F0F12] bg-[#00D084] px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                    <span className="inline-flex items-center gap-1 rounded border border-[#0F0F12] bg-[#ECFDF5] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#065F46]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#059669]" aria-hidden="true" />
                       production
                     </span>{" "}
                     models — not an unreleased beta model.
@@ -907,7 +917,7 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={() => switchTab("compare")}
-                    className="rounded-xl border-2 border-[#0F0F12] bg-[#7C3AED] px-4 py-2 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
+                    className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-4 py-2 text-xs font-bold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12] transition hover:bg-[#F0ECE1]"
                   >
                     Compare Models
                   </button>
@@ -930,7 +940,7 @@ export default function HomePage() {
 
               <div className="min-w-0 flex-1 space-y-5">
                 {warnings.length > 0 && (
-                  <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FFB800]/30 px-4 py-2.5 text-xs font-bold text-[#0F0F12] shadow-[3px_3px_0px_#0F0F12]">
+                  <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FEF3C7] px-4 py-2.5 text-xs font-bold text-[#92400E] shadow-[3px_3px_0px_#0F0F12]">
                     {warnings.map((w, i) => (
                       <div key={i}>&bull; {w}</div>
                     ))}
@@ -943,7 +953,7 @@ export default function HomePage() {
                     <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-5 shadow-[4px_4px_0px_#0F0F12] sm:p-6">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 flex-1">
-                          <span className="inline-block rounded-full border-2 border-[#0F0F12] bg-[#CCFF00] px-2.5 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider shadow-[2px_2px_0px_#0F0F12]">
+                          <span className="inline-block rounded-full border-2 border-[#0F0F12] bg-[#F0ECE1] px-2.5 py-0.5 font-mono text-[10px] font-extrabold uppercase tracking-wider text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12]">
                             7-Product Audio QA Studio
                           </span>
                           <h2 className="mt-3 text-balance text-2xl font-extrabold leading-tight tracking-[-0.03em] text-[#0F0F12] xl:text-[26px]">
@@ -953,22 +963,21 @@ export default function HomePage() {
                             Run multi-round TTS &rarr; STT telephone loops, score calibrated factual risk with Sarvam Prism, and catch silent AM/PM drops masked by misleading WER.
                           </p>
                         </div>
-                        <span className="rounded-full border-2 border-[#0F0F12] bg-[#00D084] px-3 py-1 font-mono text-[10px] font-extrabold uppercase shadow-[2px_2px_0px_#0F0F12]">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1 font-mono text-[10px] font-extrabold uppercase text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12]">
+                          <span className="h-2 w-2 rounded-full bg-[#059669]" aria-hidden="true" />
                           DISK CACHE ON
                         </span>
                       </div>
 
                       {/* 4-chip live pipeline flow */}
                       <div className="mt-5 flex flex-wrap items-center gap-2 rounded-2xl border-2 border-[#0F0F12] bg-[#F0ECE1] p-3">
-                        {PIPELINE_STEPS.map((step, idx) => (
-                          <div key={step.label} className="flex items-center gap-2">
-                            <span
-                              className={`rounded-full border-2 border-[#0F0F12] px-3 py-1 font-mono text-[11px] font-extrabold shadow-[2px_2px_0px_#0F0F12] ${step.tone}`}
-                            >
-                              {step.label}
+                        {PIPELINE_STEPS.map((label, idx) => (
+                          <div key={label} className="flex items-center gap-2">
+                            <span className="rounded-full border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1 font-mono text-[11px] font-extrabold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12]">
+                              {label}
                             </span>
                             {idx < PIPELINE_STEPS.length - 1 && (
-                              <span className="font-mono text-sm font-extrabold text-[#0F0F12]">
+                              <span className="font-mono text-sm font-extrabold text-[#52525B]">
                                 &rarr;
                               </span>
                             )}
@@ -976,7 +985,7 @@ export default function HomePage() {
                         ))}
                       </div>
 
-                      {/* 3 color-accented quick-load Bento cards */}
+                      {/* 3 monochrome quick-load Bento cards */}
                       <div className="mt-5 grid grid-cols-1 gap-3.5 md:grid-cols-3">
                         {QUICK_START_CARDS.map((card) => {
                           const active = selectedCaseId === card.caseId;
@@ -985,15 +994,27 @@ export default function HomePage() {
                               key={card.caseId}
                               type="button"
                               onClick={() => handleQuickLoadPreset(card.caseId)}
-                              className={`group flex flex-col overflow-hidden rounded-2xl border-2 border-[#0F0F12] text-left shadow-[4px_4px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${card.cardBg} ${
-                                active ? "ring-2 ring-[#7C3AED] ring-offset-2 ring-offset-[#FFFFFF]" : ""
+                              className={`group flex flex-col overflow-hidden rounded-2xl border-2 border-[#0F0F12] text-left shadow-[4px_4px_0px_#0F0F12] transition hover:-translate-x-[1px] hover:-translate-y-[1px] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none ${
+                                active
+                                  ? "bg-[#FCFDFA] ring-2 ring-[#0F0F12] ring-offset-2 ring-offset-[#F6F4EC]"
+                                  : card.cardBg
                               }`}
                             >
-                              <div
-                                className={`flex w-full items-center justify-between border-b-2 border-[#0F0F12] px-3 py-1.5 font-mono text-[10px] font-extrabold ${card.accentBar}`}
-                              >
-                                <span>{card.badge}</span>
-                                <span>{card.locale}</span>
+                              <div className="flex w-full items-center justify-between gap-2 border-b-2 border-[#0F0F12] bg-[#F0ECE1] px-3 py-1.5 font-mono text-[10px] font-extrabold text-[#0F0F12]">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span
+                                    className={`h-2 w-2 shrink-0 rounded-full ${card.dot}`}
+                                    aria-hidden="true"
+                                  />
+                                  <span>{card.badge}</span>
+                                </span>
+                                {active ? (
+                                  <span className="rounded border border-[#0F0F12] bg-[#CCFF00] px-1.5 py-0.5 text-[9px] font-extrabold text-[#0F0F12]">
+                                    SELECTED
+                                  </span>
+                                ) : (
+                                  <span className="text-[#52525B]">{card.locale}</span>
+                                )}
                               </div>
                               <div className="p-3.5">
                                 <div className="text-sm font-extrabold tracking-[-0.01em] text-[#0F0F12]">
@@ -1028,9 +1049,7 @@ export default function HomePage() {
                       className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-[#0F0F12] p-4 shadow-[4px_4px_0px_#0F0F12] ${
                         prism?.critical_risk
                           ? "bg-[#D4143D] text-white"
-                          : prism
-                            ? "bg-[#00D084] text-[#0F0F12]"
-                            : "bg-[#CCFF00] text-[#0F0F12]"
+                          : "bg-[#0F0F12] text-white"
                       }`}
                     >
                       <div className="flex flex-wrap items-center gap-2.5">
@@ -1046,7 +1065,13 @@ export default function HomePage() {
                                 : "LOOP COMPLETE"}
                         </span>
                         {cachedHit !== null && (
-                          <span className="rounded-full border-2 border-[#0F0F12] bg-[#0F0F12] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#CCFF00]">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-[#0F0F12]">
+                            <span
+                              className={`h-2 w-2 rounded-full ${
+                                cachedHit ? "bg-[#059669]" : "bg-[#71717A]"
+                              }`}
+                              aria-hidden="true"
+                            />
                             {cachedHit ? "CACHE HIT · 0 CREDITS" : "LIVE API"}
                           </span>
                         )}
@@ -1059,10 +1084,10 @@ export default function HomePage() {
                         <span className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 text-[#0F0F12]">
                           CER {lastRound ? lastRound.cer.toFixed(3) : "—"}
                         </span>
-                        <span className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 text-[#C81E3E]">
+                        <span className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 text-[#9F1239]">
                           CRIT {criticalDiffCount}
                         </span>
-                        <span className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 text-[#B45309]">
+                        <span className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-0.5 text-[#92400E]">
                           FMT {harmlessDiffCount}
                         </span>
                       </div>
@@ -1100,7 +1125,7 @@ export default function HomePage() {
                             Mayura EN Meaning Check
                           </h2>
                           {backTranslation && (
-                            <span className="rounded-full border-2 border-[#0F0F12] bg-[#FFB800]/45 px-2.5 py-0.5 font-mono text-[10px] font-bold">
+                            <span className="rounded-full border-2 border-[#0F0F12] bg-[#F0ECE1] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#0F0F12]">
                               {backTranslation.cached
                                 ? "CACHED"
                                 : `${backTranslation.latencyMs} ms`}
@@ -1112,7 +1137,7 @@ export default function HomePage() {
                             Back-translating final round via mayura:v1...
                           </p>
                         ) : backTranslateError ? (
-                          <p className="text-xs font-bold text-[#C81E3E]">
+                          <p className="text-xs font-bold text-[#9F1239]">
                             {backTranslateError}
                           </p>
                         ) : backTranslation ? (
@@ -1147,9 +1172,15 @@ export default function HomePage() {
                     />
 
                     {bugResult && (
-                      <article className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFB800]/30 p-4 shadow-[4px_4px_0px_#0F0F12]">
+                      <article
+                        className={`rounded-2xl border-2 border-[#0F0F12] p-4 shadow-[4px_4px_0px_#0F0F12] ${
+                          bugResult.voice_suspect
+                            ? "bg-[#FEF3C7] text-[#92400E]"
+                            : "bg-[#FFFFFF] text-[#0F0F12]"
+                        }`}
+                      >
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="text-xs font-extrabold text-[#0F0F12]">
+                          <h3 className="text-xs font-extrabold">
                             3-Run Flakiness Verification:{" "}
                             <span className="font-mono uppercase">
                               {bugResult.voice_suspect
@@ -1160,7 +1191,7 @@ export default function HomePage() {
                           <button
                             type="button"
                             onClick={() => switchTab("history")}
-                            className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-bold hover:bg-[#CCFF00]"
+                            className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-bold text-[#0F0F12] hover:bg-[#F0ECE1]"
                           >
                             View Markdown Report
                           </button>
@@ -1246,7 +1277,7 @@ export default function HomePage() {
               ) : (
                 <>
                   {compareResult.warnings && compareResult.warnings.length > 0 && (
-                    <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FFB800]/30 px-4 py-2.5 text-xs font-bold text-[#0F0F12]">
+                    <div className="rounded-xl border-2 border-[#0F0F12] bg-[#FEF3C7] px-4 py-2.5 text-xs font-bold text-[#92400E]">
                       {compareResult.warnings.map((w, i) => (
                         <div key={i}>&bull; {w}</div>
                       ))}
@@ -1271,8 +1302,8 @@ export default function HomePage() {
                         {compareResult.deltas.cer_delta_candidate_minus_baseline}
                       </div>
                     </div>
-                    <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#CCFF00] p-4 shadow-[4px_4px_0px_#0F0F12]">
-                      <div className="font-mono text-[10px] font-bold uppercase text-[#0F0F12]">
+                    <div className="rounded-2xl border-2 border-[#0F0F12] bg-[#FFFFFF] p-4 shadow-[4px_4px_0px_#0F0F12]">
+                      <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
                         Latency Delta
                       </div>
                       <div className="mt-1 font-mono text-2xl font-extrabold">
@@ -1396,7 +1427,7 @@ export default function HomePage() {
                             <span
                               className={`rounded-full border border-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase ${
                                 e.is_harmless_candidate
-                                  ? "bg-[#FFB800]/45 text-[#0F0F12]"
+                                  ? "bg-[#FEF3C7] text-[#92400E]"
                                   : "bg-[#D4143D] text-white"
                               }`}
                             >

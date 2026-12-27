@@ -130,7 +130,7 @@ export function HistoryAndEval({
             <button
               type="button"
               onClick={onRefresh}
-              className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#CCFF00]"
+              className="rounded-xl border-2 border-[#0F0F12] bg-[#FFFFFF] px-3 py-1.5 text-xs font-bold shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#F0ECE1]"
             >
               Refresh
             </button>
@@ -161,7 +161,7 @@ export function HistoryAndEval({
                   return (
                     <tr
                       key={item.test_id}
-                      className={active ? "bg-[#CCFF00]/30" : "hover:bg-[#F6F4EC]"}
+                      className={active ? "bg-[#F0ECE1]" : "hover:bg-[#F6F4EC]"}
                     >
                       <td className="px-4 py-3 font-mono text-[11px] font-bold">
                         {item.test_id.slice(0, 8)}&hellip;
@@ -169,7 +169,7 @@ export function HistoryAndEval({
                       <td className="px-4 py-3 font-mono text-[11px] font-semibold">
                         {item.run_type}
                       </td>
-                      <td className="px-4 py-3 font-mono text-[11px] font-extrabold text-[#7C3AED]">
+                      <td className="px-4 py-3 font-mono text-[11px] font-extrabold text-[#0F0F12]">
                         {item.language}
                       </td>
                       <td className="px-4 py-3 font-semibold">{item.model}</td>
@@ -183,7 +183,7 @@ export function HistoryAndEval({
                               key={fmt}
                               type="button"
                               onClick={() => void onExport(item.test_id, fmt)}
-                              className="rounded border-2 border-[#0F0F12] bg-[#FFFFFF] px-1.5 py-0.5 font-mono text-[10px] font-bold hover:bg-[#CCFF00]"
+                              className="rounded border-2 border-[#0F0F12] bg-[#FFFFFF] px-1.5 py-0.5 font-mono text-[10px] font-bold hover:bg-[#F0ECE1]"
                             >
                               {fmt === "markdown" ? "MD" : fmt.toUpperCase()}
                             </button>
@@ -195,7 +195,7 @@ export function HistoryAndEval({
                           <button
                             type="button"
                             onClick={() => onSelectTestId(item.test_id)}
-                            className="rounded-lg border-2 border-[#0F0F12] bg-[#7C3AED] px-2 py-0.5 text-[10px] font-bold text-white"
+                            className="rounded-lg border-2 border-[#0F0F12] bg-[#0F0F12] px-2 py-0.5 text-[10px] font-bold text-white hover:bg-[#27272A]"
                           >
                             Evaluate
                           </button>
@@ -303,7 +303,7 @@ export function HistoryAndEval({
                 max={5}
                 value={intelligibility}
                 onChange={(e) => setIntelligibility(Number(e.target.value))}
-                className="eb-slider eb-slider-violet"
+                className="eb-slider"
               />
             </label>
           </div>
@@ -353,7 +353,7 @@ export function HistoryAndEval({
             <p
               role={evalIsError ? "alert" : "status"}
               className={`text-xs font-bold ${
-                evalIsError ? "text-[#C81E3E]" : "text-[#047857]"
+                evalIsError ? "text-[#9F1239]" : "text-[#065F46]"
               }`}
             >
               {evalMessage}
@@ -378,16 +378,19 @@ export function HistoryAndEval({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <span className="rounded-full border border-[#0F0F12] bg-[#7C3AED] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+                      <span className="rounded-full border border-[#0F0F12] bg-[#0F0F12] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
                         {ev.verdict}
                       </span>
                       <span
-                        className={`rounded-full border border-[#0F0F12] px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                        className={`inline-flex items-center gap-1 rounded-full border border-[#0F0F12] px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                           ev.access_authenticated
-                            ? "bg-[#CCFF00] text-[#0F0F12]"
-                            : "bg-[#FFB800]/50 text-[#0F0F12]"
+                            ? "bg-[#FFFFFF] text-[#0F0F12]"
+                            : "bg-[#FEF3C7] text-[#92400E]"
                         }`}
                       >
+                        {ev.access_authenticated && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-[#059669]" aria-hidden="true" />
+                        )}
                         {ev.access_authenticated
                           ? "token auth"
                           : "public demo"}
@@ -405,7 +408,7 @@ export function HistoryAndEval({
                     {ev.round_or_run ? ` · Round ${ev.round_or_run}` : ""}
                   </div>
                   {ev.error_ref && (
-                    <div className="mt-1 font-mono text-[11px] font-bold text-[#C81E3E]">
+                    <div className="mt-1 font-mono text-[11px] font-bold text-[#9F1239]">
                       Ref: {ev.error_ref}
                     </div>
                   )}
@@ -425,14 +428,14 @@ export function HistoryAndEval({
                   <button
                     type="button"
                     onClick={() => void handleCopyMarkdown()}
-                    className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-1 text-[11px] font-bold hover:bg-[#CCFF00]"
+                    className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-1 text-[11px] font-bold hover:bg-[#F0ECE1]"
                   >
                     {copied ? "Copied!" : "Copy MD"}
                   </button>
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-1 text-[11px] font-bold hover:bg-[#CCFF00]"
+                    className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2 py-1 text-[11px] font-bold hover:bg-[#F0ECE1]"
                   >
                     Print / PDF
                   </button>

@@ -85,17 +85,17 @@ export function DriftChart({
         {basePoints && (
           <polyline
             fill="none"
-            stroke="#00D084"
-            strokeWidth="3"
+            stroke="#059669"
+            strokeWidth="2.5"
             strokeDasharray="6 3"
             points={basePoints}
           />
         )}
-        <polyline fill="none" stroke="#7C3AED" strokeWidth="3.5" points={werPoints} />
+        <polyline fill="none" stroke="#0F0F12" strokeWidth="2.5" points={werPoints} />
         <polyline
           fill="none"
-          stroke="#0F0F12"
-          strokeWidth="2.5"
+          stroke="#71717A"
+          strokeWidth="2"
           strokeDasharray="5 3"
           points={cerPoints}
         />
@@ -106,7 +106,7 @@ export function DriftChart({
             cx={xFor(i)}
             cy={yFor(r.wer)}
             r="4.5"
-            fill="#00D084"
+            fill="#059669"
             stroke="#0F0F12"
             strokeWidth="2"
           />
@@ -118,7 +118,7 @@ export function DriftChart({
               cx={xFor(i)}
               cy={yFor(r.wer)}
               r="5"
-              fill="#7C3AED"
+              fill="#CCFF00"
               stroke="#0F0F12"
               strokeWidth="2"
             />
@@ -126,8 +126,8 @@ export function DriftChart({
               cx={xFor(i)}
               cy={yFor(r.cer)}
               r="4"
-              fill="#CCFF00"
-              stroke="#0F0F12"
+              fill="#FFFFFF"
+              stroke="#71717A"
               strokeWidth="2"
             />
             <text
@@ -143,16 +143,16 @@ export function DriftChart({
       </svg>
       <div className="mt-3 flex flex-wrap gap-3 text-[11px] font-bold text-[#0F0F12]">
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-full border-2 border-[#0F0F12] bg-[#7C3AED]" />
+          <span className="inline-block h-3 w-3 rounded-full border-2 border-[#0F0F12] bg-[#CCFF00]" />
           {candidateLabel}
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-full border-2 border-[#0F0F12] bg-[#CCFF00]" />
+          <span className="inline-block h-3 w-3 rounded-full border-2 border-[#71717A] bg-[#FFFFFF]" />
           CER
         </span>
         {baselineRounds && baselineRounds.length > 0 && (
           <span className="flex items-center gap-1.5">
-            <span className="inline-block h-3 w-3 rounded-full border-2 border-[#0F0F12] bg-[#00D084]" />
+            <span className="inline-block h-3 w-3 rounded-full border-2 border-[#0F0F12] bg-[#059669]" />
             {baselineLabel}
           </span>
         )}
