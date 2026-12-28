@@ -8,6 +8,7 @@ export function StatusPanel({
   error,
   accessMode,
   onRefresh,
+  onDismissError,
   onPruneCache,
 }: {
   status: SystemStatusResponse | null;
@@ -15,6 +16,7 @@ export function StatusPanel({
   error: string | null;
   accessMode: "demo" | "reviewer";
   onRefresh: () => void;
+  onDismissError?: () => void;
   onPruneCache?: () => Promise<void>;
 }) {
   return (
@@ -41,9 +43,30 @@ export function StatusPanel({
       {error && (
         <div
           role="alert"
-          className="rounded-xl border-2 border-[#0F0F12] bg-[#D4143D] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#0F0F12] bg-[#D4143D] px-4 py-3 text-xs font-bold text-white shadow-[3px_3px_0px_#0F0F12]"
         >
-          {error}
+          <span className="min-w-0 flex-1">{error}</span>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={onRefresh}
+              className="rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-1 font-mono text-[10px] font-extrabold uppercase text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#F0ECE1] disabled:cursor-wait disabled:opacity-70"
+            >
+              {loading ? "Retrying..." : "Retry"}
+            </button>
+            {onDismissError && (
+              <button
+                type="button"
+                onClick={onDismissError}
+                aria-label="Dismiss error"
+                title="Dismiss error"
+                className="flex h-6 w-6 items-center justify-center rounded-lg border-2 border-[#0F0F12] bg-[#FFFFFF] font-mono text-sm font-extrabold leading-none text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#F0ECE1]"
+              >
+                &times;
+              </button>
+            )}
+          </div>
         </div>
       )}
 

@@ -182,6 +182,7 @@ export default function HomePage() {
   const [bugResult, setBugResult] = useState<BugCheckResponse | null>(null);
 
   const audioRefs = useRef<Record<string, HTMLAudioElement | null>>({});
+  const pendingSeekRef = useRef<{ key: string; seconds: number } | null>(null);
 
   const pulseRunCta = () => {
     setHighlightCta(false);
@@ -353,6 +354,7 @@ export default function HomePage() {
         if (casesRes.speakers) setSpeakersByModel(casesRes.speakers);
       }
       setError(null);
+      await refreshHistoryAndEvals();
     } catch (err) {
       const msg = formatError(err, "Failed to load status");
       setStatusError(msg);
@@ -365,6 +367,7 @@ export default function HomePage() {
 
   const switchTab = (tab: TabId) => {
     setError(null);
+    setStatusError(null);
     setActiveTab(tab);
   };
 
@@ -441,10 +444,29 @@ export default function HomePage() {
   const seekAndPlay = (audioKey: string, seconds: number | null) => {
     const el = audioRefs.current[audioKey];
     if (!el) return;
-    if (typeof seconds === "number" && Number.isFinite(seconds)) {
-      el.currentTime = Math.max(0, seconds);
+    const apply = () => {
+      if (typeof seconds === "number" && Number.isFinite(seconds)) {
+        el.currentTime = Math.max(0, seconds);
+      }
+      void el.play().catch(() => {});
+    };
+    if (el.readyState >= 1) {
+      apply();
+    } else {
+      el.addEventListener("loadedmetadata", apply, { once: true });
     }
-    void el.play();
+  };
+
+  useEffect(() => {
+    if (activeTab !== "runner" || !pendingSeekRef.current) return;
+    const { key, seconds } = pendingSeekRef.current;
+    pendingSeekRef.current = null;
+    seekAndPlay(key, seconds);
+  }, [activeTab]);
+
+  const handleJumpToAudio = (round: number, seconds: number) => {
+    pendingSeekRef.current = { key: `run-${round}`, seconds };
+    switchTab("runner");
   };
 
   const handleTranslatePrompt = async () => {
@@ -1438,7 +1460,18 @@ export default function HomePage() {
                             {e.expected || "∅"} &rarr; {e.heard || "∅"}
                           </td>
                           <td className="px-4 py-3 font-mono text-[11px]">
-                            {e.at_seconds !== null ? `${e.at_seconds}s` : "—"}
+                            {typeof e.at_seconds === "number" && Number.isFinite(e.at_seconds) ? (
+                              <button
+                                type="button"
+                                onClick={() => handleJumpToAudio(e.round, e.at_seconds as number)}
+                                className="whitespace-nowrap rounded-full border-2 border-[#0F0F12] bg-[#FFFFFF] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#0F0F12] shadow-[2px_2px_0px_#0F0F12] transition hover:bg-[#CCFF00] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
+                                title="Jump to Round audio at this timestamp"
+                              >
+                                @ {e.at_seconds}s &rarr;
+                              </button>
+                            ) : (
+                              "—"
+                            )}
                           </td>
                           <td className="px-4 py-3 text-[#52525B]">
                             {e.explanation || "—"}
@@ -1474,6 +1507,7 @@ export default function HomePage() {
               error={statusError}
               accessMode={accessMode}
               onRefresh={() => void refreshStatus()}
+              onDismissError={() => setStatusError(null)}
               onPruneCache={handlePruneCache}
             />
           )}
